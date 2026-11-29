@@ -69,7 +69,7 @@ static func play_ui(ctx: Node, sound: String, volume_db: float = 0.0, pitch_var:
 	p.stream = stream
 	p.volume_db = volume_db + _level(sound)
 	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
-	p.bus = &"SFX"
+	p.bus = &"UI" if AudioServer.get_bus_index("UI") != -1 else &"SFX"   # dry: no room echo, compressor or muffle
 	p.process_mode = Node.PROCESS_MODE_ALWAYS   # menus run while the game is paused
 	ctx.get_tree().root.add_child(p)
 	p.play()

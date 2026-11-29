@@ -192,7 +192,8 @@ func _process(_delta: float) -> void:
 
 func draw(c: Control, vp: Vector2) -> void:
 	_build_rows()
-	c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0312, 0.025, 0.0195, 0.9))
+	# opaque: at 0.9 the HUD (HP, ammo, objective) showed through behind the rows
+	c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0312, 0.025, 0.0195, 1.0))
 	hud._text(c, Vector2(70, 70), "GUNSMITH  //  CLASS LOADOUT", 26, hud.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
 	hud._text(c, Vector2(70, 96), Loadout.class_desc(), 13, hud.DIM)
 

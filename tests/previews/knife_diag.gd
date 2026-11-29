@@ -5,7 +5,6 @@ var side_cam: Camera3D
 var id := "knife_combat"
 
 func snap(tag: String) -> void:
-	var oh = rig._operator_hands[1]
 	var hinv: Transform3D = rig.hands[1].global_transform.affine_inverse()
 	var g: Transform3D = rig.weapon.grip.global_transform
 	var mroot: Transform3D = rig.weapon._model_root.global_transform

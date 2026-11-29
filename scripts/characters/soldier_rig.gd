@@ -84,6 +84,10 @@ const FP_POSES := {
 	# knife: low on the right, blade angled forward and in with its flat to the view (wrist inside FP_HANDS limits)
 	"knife": {"hip": [Vector3(0.2, -0.235, -0.34), Vector3(-0.45, 0.4, 0.36)], "aim": [Vector3(0.2, -0.235, -0.34), Vector3(-0.45, 0.4, 0.36)],
 			"sprint": [Vector3(0.19, -0.27, -0.28), Vector3(-0.45, 0.25, 0.1)]},
+	# karambit (reverse grip): fist tipped forward and rolled in, so the hooked blade sweeps out to the left under it
+	# instead of hanging straight down behind the wrist
+	"karambit": {"hip": [Vector3(0.19, -0.2, -0.34), Vector3(0.8, 0.4, -0.4)], "aim": [Vector3(0.19, -0.2, -0.34), Vector3(0.8, 0.4, -0.4)],
+			"sprint": [Vector3(0.18, -0.21, -0.3), Vector3(0.75, 0.3, -0.4)]},
 	"pistol": {"hip": [Vector3(0.13, -0.15, -0.36), Vector3(0.03, 0.05, 0.0)], "aim": [Vector3(0.0, -0.077, -0.4), Vector3.ZERO],
 			"sprint": [Vector3(0.08, -0.19, -0.3), Vector3(0.5, 0.15, 0.3)]},
 }
@@ -1844,10 +1848,17 @@ func _pose(kind: String, n: String) -> Transform3D:
 
 ## First-person actions use eye space throughout, so blending into sprint or
 ## reload cannot reintroduce the animated chest's gait into the weapon.
+## The first-person hold for a weapon class; the karambit (reverse grip, blade under the pinky) has its own.
+func _fp_poses(kind: String) -> Dictionary:
+	if kind == "knife" and weapon != null and String(weapon.stats.get("model", "")) == "karambit":
+		return FP_POSES.karambit
+	return FP_POSES[kind]
+
+
 func _weapon_pose(kind: String, pose_name: String) -> Transform3D:
 	if not fp_mode:
 		return _pose(kind, pose_name)
-	var fp: Dictionary = FP_POSES[kind]
+	var fp: Dictionary = _fp_poses(kind)
 	var hip := Transform3D(Basis.from_euler(fp.hip[1]), fp.hip[0])
 	return hip * _pose(kind, "ready").affine_inverse() * _pose(kind, pose_name)
 
@@ -2058,7 +2069,7 @@ func _update_weapon_pose(delta: float) -> void:
 	var kind := "knife" if weapon.is_melee() else ("pistol" if weapon.is_pistol() else "rifle")
 	var xf := _weapon_pose(kind, "ready").interpolate_with(_weapon_pose(kind, "aim"), aim_amt)
 	if fp_mode:
-		var fp: Dictionary = FP_POSES[kind]
+		var fp: Dictionary = _fp_poses(kind)
 		var hip := Transform3D(Basis.from_euler(fp.hip[1]), fp.hip[0])
 		var ads := Transform3D(Basis.from_euler(fp.aim[1]), fp.aim[0]) if kind == "knife" else Transform3D(Basis.IDENTITY, weapon.ads_offset)
 		xf = hip.interpolate_with(ads, aim_amt)
@@ -2082,7 +2093,7 @@ func _update_weapon_pose(delta: float) -> void:
 			_inspect_fade = maxf(_inspect_fade - delta / INSPECT_BLEND_OUT, 0.0)
 			xf = xf.interpolate_with(_inspect_last, smoothstep(0.0, 1.0, _inspect_fade))
 	if fp_mode:
-		var fs: Array = FP_POSES[kind].sprint
+		var fs: Array = _fp_poses(kind).sprint
 		var tweak: Array = FP_HANDLING[_fp_class()].sprint
 		var carry := Transform3D(Basis.from_euler(fs[1] + tweak[1]), fs[0] + tweak[0])
 		# eased in and out, and carried down and in along an arc rather than a straight line

@@ -81,6 +81,30 @@ class CommunityTests(unittest.TestCase):
         room["address"] = "ws://127.0.0.1:7778"
         self.assertEqual(self.request("POST", "/room", room, self.token)[0], 400)
 
+    def test_forged_forwarded_for_and_per_address_limits(self):
+        room = {"name": "Test Room", "address": "8.8.8.8:7777",
+                "mode": "coop", "map": "forest", "players": 1, "version": "1.53.0"}
+        # Funnel adds the real address LAST: a client-sent entry in front of it must not count
+        self.assertEqual(self.request("POST", "/room", room, self.token, sender="8.8.8.8, 1.1.1.1")[0], 400)
+        self.assertEqual(self.request("POST", "/room", room, self.token, sender="1.1.1.1, 8.8.8.8")[0], 200)
+        # made-up tokens from one address: at most a few rooms listed at once
+        funnel = dict(room, address="wss://host.example.ts.net:10000")
+        codes = [self.request("POST", "/room", funnel, ("%x" % i) * 64, sender="9.9.9.9")[0] for i in range(1, 6)]
+        self.assertEqual(codes.count(200), 3)
+        # writes per address are capped whatever token is used; other addresses are unaffected
+        event = {"events": [self.event()]}
+        codes = [self.request("POST", "/logins", event, "%064x" % i, sender="7.7.7.7")[0] for i in range(130)]
+        self.assertIn(429, codes)
+        self.assertEqual(self.request("POST", "/logins", {"events": [self.event()]}, self.token, sender="6.6.6.6")[0], 200)
+
+    def test_old_login_reports_are_pruned(self):
+        self.request("POST", "/logins", {"events": [self.event()]}, self.token)
+        with self.app.connect() as db:
+            db.execute("UPDATE logins SET received=?", (time.time() - 200 * 86400,))
+        self.app.prune()
+        with self.app.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM logins").fetchone()[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

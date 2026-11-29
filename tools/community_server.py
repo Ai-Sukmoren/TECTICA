@@ -25,6 +25,21 @@ TOKEN = re.compile(r"^[0-9a-f]{64}$")
 VERSION = re.compile(r"^[0-9A-Za-z.+_-]{1,40}$")
 MAP = re.compile(r"^[a-z0-9_]{1,24}$")
 DIRECT = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$")
+# limits (per minute unless noted)
+WRITES_PER_IP = 120         # every POST/DELETE from one address, whatever token it uses
+WRITES_PER_TOKEN = 60
+WRITES_TOTAL = 3000         # whole-server ceiling, only to bound disk use
+ROOMS_PER_IP = 3            # rooms listed at once from one address
+LOGIN_KEEP_DAYS = 180       # login reports older than this are deleted
+LOGINS_PER_INSTALLATION = 500   # newest reports kept per installation
+PRUNE_EVERY = 3600          # seconds
+
+
+def client_ip(env):
+    """The address that connected to Funnel. Funnel adds it as the LAST X-Forwarded-For entry
+    (anything before it was sent by the client and can be forged)."""
+    forwarded = [p.strip() for p in env.get("HTTP_X_FORWARDED_FOR", "").split(",") if p.strip()]
+    return forwarded[-1] if forwarded else env.get("REMOTE_ADDR", "")
 
 
 class Community:
@@ -38,6 +53,7 @@ class Community:
         self.database = str(data / "community.sqlite3")
         self.lock = threading.Lock()
         self.rates = {}
+        self.pruned = 0.0
         with self.connect() as db:
             db.executescript("""
                 PRAGMA max_page_count=65536;
@@ -55,6 +71,24 @@ class Community:
                     players INTEGER NOT NULL, version TEXT NOT NULL, seen REAL NOT NULL
                 );
             """)
+            # added 2026-11-29: the address a room was posted from (rooms last 45 s, so old rows just get '')
+            columns = [r[1] for r in db.execute("PRAGMA table_info(rooms)")]
+            if "ip" not in columns:
+                db.execute("ALTER TABLE rooms ADD COLUMN ip TEXT NOT NULL DEFAULT ''")
+        self.prune()
+
+    def prune(self):
+        """Deletes old login reports so the database never reaches its size cap."""
+        now = time.time()
+        with self.connect() as db:
+            db.execute("DELETE FROM logins WHERE received<?", (now - LOGIN_KEEP_DAYS * 86400,))
+            db.execute(
+                "DELETE FROM logins WHERE rowid IN (SELECT rowid FROM (SELECT rowid, ROW_NUMBER() OVER "
+                "(PARTITION BY installation ORDER BY received DESC) AS n FROM logins) WHERE n>?)",
+                (LOGINS_PER_INSTALLATION,),
+            )
+            db.execute("DELETE FROM rooms WHERE seen<?", (now - 45,))
+        self.pruned = now
 
     @contextmanager
     def connect(self):
@@ -95,8 +129,7 @@ class Community:
             ip = ipaddress.IPv4Address(match.group(1))
         except ValueError:
             return False
-        sender = env.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip()
-        return ip.is_global and 1 <= int(match.group(2)) <= 65535 and sender == str(ip)
+        return ip.is_global and 1 <= int(match.group(2)) <= 65535 and client_ip(env) == str(ip)
 
     def __call__(self, env, start_response):
         try:
@@ -158,8 +191,13 @@ class Community:
         if not TOKEN.fullmatch(bearer):
             return "401 Unauthorized", {"error": "Installation token required"}
         identity = hashlib.sha256(bearer.encode()).hexdigest()
-        if not self.allowed("all-writes", 600) or not self.allowed(identity):
+        ip = client_ip(env)
+        # per address first: a client can make up new tokens, but not new addresses
+        if (not self.allowed("ip:" + ip, WRITES_PER_IP) or not self.allowed(identity, WRITES_PER_TOKEN)
+                or not self.allowed("all-writes", WRITES_TOTAL)):
             return "429 Too Many Requests", {"error": "Retry later"}
+        if now - self.pruned > PRUNE_EVERY:
+            self.prune()
         if method == "DELETE" and path == "/room":
             with self.connect() as db:
                 db.execute("DELETE FROM rooms WHERE installation=?", (identity,))
@@ -202,11 +240,18 @@ class Community:
             raise ValueError()
         with self.connect() as db:
             db.execute("DELETE FROM rooms WHERE seen<?", (now - 45,))
+            others = db.execute(
+                "SELECT COUNT(*) FROM rooms WHERE ip=? AND installation<>?", (ip, identity)
+            ).fetchone()[0]
+            if others >= ROOMS_PER_IP:
+                return "429 Too Many Requests", {"error": "Too many rooms from this address"}
             db.execute(
-                "INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(installation) "
+                "INSERT INTO rooms (installation,name,address,mode,map,players,version,seen,ip) "
+                "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(installation) "
                 "DO UPDATE SET name=excluded.name,address=excluded.address,mode=excluded.mode,"
-                "map=excluded.map,players=excluded.players,version=excluded.version,seen=excluded.seen",
-                (identity, name, address, body["mode"], body["map"], body["players"], body["version"], now),
+                "map=excluded.map,players=excluded.players,version=excluded.version,seen=excluded.seen,"
+                "ip=excluded.ip",
+                (identity, name, address, body["mode"], body["map"], body["players"], body["version"], now, ip),
             )
         return "200 OK", {"ok": True}
 

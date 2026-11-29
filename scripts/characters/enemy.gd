@@ -144,6 +144,8 @@ func is_in_combat() -> bool:
 func _physics_process(delta: float) -> void:
 	if rig == null:
 		return
+	if player != null and not is_instance_valid(player):
+		player = null   # target left the match (freed peer or cleared body)
 	_tick_actions(delta)
 	if puppet:
 		_puppet_physics(delta)
@@ -337,10 +339,21 @@ var _lean_shape: CapsuleShape3D
 func _choose_lean_side(threat: Vector3) -> float:
 	var yaw := _yaw_to(threat)
 	var right := Vector3(cos(yaw), 0, -sin(yaw))
-	if cover != null and cover.get("peek", Vector3.ZERO) != Vector3.ZERO:
-		var pk: Vector3 = cover.peek
-		return 1.0 if pk.dot(right) >= 0.0 else -1.0
 	var space := get_world_3d().direct_space_state
+	if cover != null and cover.get("peek", Vector3.ZERO) != Vector3.ZERO:
+		# a corner: step out past it, and lean further round only if the leaned eye still sees the threat (at some
+		# corners the lean puts the eye back behind the wall's edge, and the bot would peek blind)
+		var pk: Vector3 = cover.peek
+		var side := 1.0 if pk.dot(right) >= 0.0 else -1.0
+		var out: Vector3 = (cover.pos as Vector3) + pk + Vector3(0, 1.45, 0)   # the standing eye over the step-out
+		var aim := threat + Vector3(0, 1.2, 0)
+		var to := aim - out
+		var r := Vector3(-to.z, 0.0, to.x).normalized() if Vector2(to.x, to.z).length() > 0.01 else right   # facing the threat
+		for lean in [side, 0.0]:
+			var eye: Vector3 = out + r * float(lean) * LEAN_DIST
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, aim, Layers.WORLD)).is_empty():
+				return lean
+		return side
 	var sides := [1.0, -1.0] if randf() < 0.5 else [-1.0, 1.0]
 	for side in sides:
 		var eye: Vector3 = global_position + right * float(side) * LEAN_DIST + Vector3(0, STAND_HEIGHT - 0.2, 0)
@@ -482,6 +495,8 @@ func _can_see(p) -> bool:
 	var d := to.length()
 	if d > VIEW_DIST * vision_scale(p):
 		return false
+	if p.has_method("view_radius") and d > p.view_radius():
+		return false   # a top-down player can't see this far: neither spotted nor shot from off screen
 	# right next to him he senses anyone behind him, unless they sneak (crouched,
 	# slow-walking or barely moving): that is how takedowns get close
 	if d > 2.5 or (_stealthy() and state != State.COMBAT and _sneaking(p)):
@@ -632,6 +647,10 @@ func alert(pos: Vector3) -> void:
 		return
 	last_known = pos
 	_enter_combat(false)
+
+
+func can_be_damaged_by(attacker: Node) -> bool:
+	return not grabbed and super.can_be_damaged_by(attacker)   # mid-takedown the operator's body shields him
 
 
 func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, attacker: Node) -> bool:
@@ -792,6 +811,7 @@ func on_radio(pos: Vector3) -> void:
 
 func _enter_search() -> void:
 	state = State.SEARCH
+	_end_flank()   # leaving combat: free the squad's flank slot, or nobody can flank again
 	_release_cover()
 	_search_timer = 0.0
 	set_crouch(false)
@@ -885,8 +905,17 @@ func _pick_hunt_goal() -> Vector3:
 	else:
 		var main := get_tree().current_scene
 		var lanes: Array = main.level.get("pvp_spawns") if main != null and main.get("level") != null else []
-		if not lanes.is_empty():
-			goal = lanes[randi() % lanes.size()]
+		if lanes.size() >= 2:
+			# between two spawn points, not on one (bots used to walk straight into players' spawns), and
+			# somewhere worth walking to: at least 12 m from here
+			for t in 6:
+				var a3: Vector3 = lanes[randi() % lanes.size()]
+				var b3: Vector3 = lanes[randi() % lanes.size()]
+				goal = a3.lerp(b3, randf_range(0.35, 0.65))
+				if goal.distance_to(global_position) > 12.0:
+					break
+		elif not lanes.is_empty():
+			goal = lanes[0]
 	var map := get_world_3d().navigation_map
 	if NavigationServer3D.map_get_iteration_id(map) == 0:
 		return goal   # navigation not ready on the first frame: path to it next time

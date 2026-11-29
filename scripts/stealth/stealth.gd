@@ -145,6 +145,10 @@ static var alert := 0.0
 ## Where alert settles back to; serious incidents lift it for the rest of the map.
 static var alert_floor := 0.0
 static var bodies_found := 0
+## this mission, for the grade: was the alarm ever raised, takedowns done, bodies hidden
+static var alarm_raised := false
+static var takedowns := 0
+static var bodies_hidden := 0
 ## instance ids of bodies the guards have found
 static var known_bodies := {}
 ## Last place a guard placed the operator, shared over the radio, and when.
@@ -159,6 +163,9 @@ static func reset() -> void:
 	alert = 0.0
 	alert_floor = 0.0
 	bodies_found = 0
+	alarm_raised = false
+	takedowns = 0
+	bodies_hidden = 0
 	known_bodies = {}
 	last_known = Vector3.INF
 	last_known_t = -100.0
@@ -183,6 +190,7 @@ static func now() -> float:
 
 static func raise_alert(level_to: float, floor_to: float = -1.0) -> void:
 	alert = maxf(alert, level_to)
+	alarm_raised = alarm_raised or alert >= 1.0
 	if floor_to >= 0.0:
 		alert_floor = maxf(alert_floor, floor_to)
 

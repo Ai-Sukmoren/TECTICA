@@ -261,8 +261,27 @@ func _build_rig_extras() -> void:
 func net_pack() -> Array:
 	var f := (1 if crouching else 0) | (2 if aiming else 0) | (4 if sprinting else 0) 			| (8 if sliding else 0) | (16 if flashlight_on else 0) | (32 if vaulting else 0)
 	f |= 64 if rig.inspect_t >= 0.0 else 0
+	f |= 128 if not first_person else 0   # top-down: the host's AI limits how far it sees him (view_radius)
 	# view pitch only in first person (top-down aims level)
 	return [global_position, velocity, aim_yaw, fp_pitch if first_person else 0.0, f, weapon_index, rig.lean_target, health, _peek_off]
+
+
+## How far away enemies may spot and shoot this operator. Top-down shows only ~8-17 m around him, so a
+## guard further out would shoot from beyond the screen; first person sees as far as the guard does.
+func view_radius() -> float:
+	var top_down: bool = (_net_flags & 128) != 0 if puppet else not first_person
+	if not top_down or in_cutscene:
+		return INF
+	var z: float = float(camera_rig.zoom) if camera_rig != null and not puppet else 17.0
+	return z * 0.75 + 3.0
+
+
+## Seconds of protection after a deathmatch respawn; firing ends it.
+var spawn_shield := 0.0
+
+
+func can_be_damaged_by(attacker: Node) -> bool:
+	return spawn_shield <= 0.0 and super.can_be_damaged_by(attacker)
 
 
 func net_shot(ends: Array) -> void:
@@ -565,7 +584,41 @@ func _interact_context() -> bool:
 	return a != null and a.can_interact(self)
 
 
+## Hold-or-toggle inputs (accessibility): with the setting on, one press latches the action until the next.
+const TOGGLES := {"aim": "aim_toggle", "sprint": "sprint_toggle", "walk": "walk_toggle"}
+var _latched := {}
+
+
+func _held(action: String) -> bool:
+	if TOGGLES.has(action) and bool(Settings.v.get(TOGGLES[action], false)):
+		return bool(_latched.get(action, false))
+	return Input.is_action_pressed(action)
+
+
+func _latch_input(event: InputEvent) -> void:
+	if puppet or event.is_echo():
+		return
+	for action in TOGGLES:
+		if bool(Settings.v.get(TOGGLES[action], false)) and event.is_action_pressed(action):
+			_latched[action] = not bool(_latched.get(action, false))
+			if _latched[action]:
+				# sprinting and aiming exclude each other: latching one releases the other
+				if action == "sprint":
+					_latched["aim"] = false
+				elif action == "aim":
+					_latched["sprint"] = false
+
+
+## Deadzone and look direction for the right stick, from the settings.
+func _look_stick() -> Vector2:
+	var rs := Input.get_vector("look_left", "look_right", "look_up", "look_down", float(Settings.v.get("pad_deadzone", 0.15)))
+	if bool(Settings.v.get("invert_y", false)):
+		rs.y = -rs.y
+	return rs
+
+
 func _input(event: InputEvent) -> void:
+	_latch_input(event)
 	if puppet or input_blocked:
 		return
 	if event is InputEventJoypadButton and event.pressed:
@@ -580,7 +633,8 @@ func _input(event: InputEvent) -> void:
 	if first_person and not is_dead and _td_t < 0.0 and event is InputEventMouseMotion 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := MOUSE_SENS * float(Settings.v.sensitivity) * (0.6 if aiming else 1.0) / maxf(lerpf(1.0, float(current_weapon().stats.zoom), rig.aim_amt), 1.0)
 		aim_yaw = wrapf(aim_yaw - event.screen_relative.x * sens, -PI, PI)
-		fp_pitch = clampf(fp_pitch - event.screen_relative.y * sens, -1.25, 1.2)
+		var dy: float = -event.screen_relative.y if bool(Settings.v.get("invert_y", false)) else event.screen_relative.y
+		fp_pitch = clampf(fp_pitch - dy * sens, -1.25, 1.2)
 		# Render the latest look input without waiting for a physics tick.
 		rig.aim_yaw = aim_yaw
 		rig.fp_pitch = fp_pitch
@@ -648,7 +702,7 @@ func _vault_fire() -> void:
 	var w := current_weapon()
 	if w.is_melee():
 		return
-	aiming = Input.is_action_pressed("aim")
+	aiming = _held("aim")
 	var firing := Input.is_action_pressed("fire")
 	if not (aiming or firing):
 		return
@@ -672,7 +726,7 @@ func add_focus(headshot: bool) -> void:
 func _update_focus(delta: float) -> void:
 	var real := delta / maxf(Engine.time_scale, 0.01)
 	var stunt := vaulting or sliding or kicking or (not is_on_floor() and air_time > 0.1)
-	var engaged := Input.is_action_pressed("aim") or Input.is_action_pressed("fire")
+	var engaged := _held("aim") or Input.is_action_pressed("fire")
 	if not Net.alone() or is_dead or current_weapon().is_melee():
 		_end_bullet_time()
 		return
@@ -702,10 +756,40 @@ func get_fire_origin() -> Vector3:
 ## Aim is updated every rendered frame (not once per physics tick), so the
 ## operator turns with the mouse / stick with no added latency.
 func _process(delta: float) -> void:
+	_update_ear()
 	if rig == null or puppet or is_dead or kicking or input_blocked or _td_t >= 0.0:
 		return   # (aim keeps updating during a vault: the operator can shoot in it)
 	_update_aim(delta)
 	rig.aim_yaw = aim_yaw
+
+
+## In top-down the camera hangs 11-24 m away: the sound is heard from the operator's head instead, so
+## footsteps and nearby shots carry as far as they would for him (first person and cutscenes use the camera).
+var _ear: AudioListener3D
+
+
+func _update_ear() -> void:
+	if puppet or rig == null or not is_inside_tree():
+		return
+	var want := not first_person and not in_cutscene
+	if _ear == null:
+		if not want:
+			return
+		_ear = AudioListener3D.new()
+		_ear.name = "Ear"
+		add_child(_ear)
+	_ear.global_position = global_position + Vector3.UP * 1.6
+	# face where the camera faces so left / right stay where they are on screen
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var f := -cam.global_transform.basis.z
+		f.y = 0.0
+		if f.length() > 0.01:
+			_ear.global_basis = Basis.looking_at(f.normalized(), Vector3.UP)
+	if want and not _ear.is_current():
+		_ear.make_current()
+	elif not want and _ear.is_current():
+		_ear.clear_current()
 
 
 func _physics_process(delta: float) -> void:
@@ -716,6 +800,7 @@ func _physics_process(delta: float) -> void:
 		_puppet_physics(delta)
 		return
 	_vault_cooldown = maxf(_vault_cooldown - delta, 0.0)
+	spawn_shield = maxf(spawn_shield - delta, 0.0)
 	if input_blocked and not is_dead and not vaulting and not kicking:
 		_end_bullet_time()
 		if not in_cutscene:
@@ -743,6 +828,14 @@ func _physics_process(delta: float) -> void:
 		Sfx.play(self, "dry", global_position + Vector3.UP * 1.4, -12.0, 0.1)
 	if is_dead:
 		sliding = false
+		kicking = false
+		if _td_t >= 0.0:   # killed mid-takedown: let the guard go, or he stays grabbed (frozen, unhurtable)
+			_end_takedown()
+		if dragging != null:   # killed while dragging: the body is no longer carried
+			if is_instance_valid(dragging):
+				dragging.remove_meta("dragged")
+			dragging = null
+			rig.left_reach = Vector3.INF
 		if vaulting:   # killed mid-vault or mid-climb: collide again, or the body falls through the floor
 			vaulting = false
 			mantling = false
@@ -808,7 +901,7 @@ func _physics_process(delta: float) -> void:
 		cam_yaw = aim_yaw
 	var wish := Basis(Vector3.UP, cam_yaw) * Vector3(iv.x, 0, iv.y)
 
-	aiming = Input.is_action_pressed("aim") and not current_weapon().is_melee()
+	aiming = _held("aim") and not current_weapon().is_melee()
 	_slide_cd = maxf(_slide_cd - delta, 0.0)
 	if Input.is_action_just_pressed("crouch"):
 		var hv0 := Vector2(velocity.x, velocity.z).length()
@@ -819,16 +912,18 @@ func _physics_process(delta: float) -> void:
 	var firing := Input.is_action_pressed("fire")
 	# Inspection is cosmetic. Every combat input wins, even if the requested
 	# action cannot start (for example reload with a full magazine).
-	var interrupt_inspect := firing or aiming or Input.is_action_pressed("sprint") \
+	var interrupt_inspect := firing or aiming or _held("sprint") \
 			or Input.is_action_just_pressed("reload") or Input.is_action_just_pressed("grenade") \
 			or Input.is_action_just_pressed("switch_weapon") or Input.is_action_just_pressed("weapon_1") \
 			or Input.is_action_just_pressed("weapon_2") or Input.is_action_just_pressed("vault") \
 			or Input.is_action_just_pressed("kick") or sliding
 	if interrupt_inspect:
 		rig.cancel_inspect()
-	var sprint_held := Input.is_action_pressed("sprint")
+	var sprint_held := _held("sprint")
 	if using_pad and sprinting and iv.length() > 0.5:
 		sprint_held = true  # L3 toggles sprint on gamepad; keep it while stick is pushed
+	if wish.length() <= 0.2 and bool(_latched.get("sprint", false)):
+		_latched["sprint"] = false   # a latched sprint ends when the operator stops
 	sprinting = sprint_held and wish.length() > 0.2 and not aiming and not firing and not sliding
 	if sprinting and crouching and not sliding:
 		set_crouch(false)
@@ -865,10 +960,16 @@ func _physics_process(delta: float) -> void:
 			_sync_rig()
 			return
 	# ---- mantle up onto a ledge: Space / A at it, or Space held into it mid-jump
-	if not sliding and not crouching and _vault_cooldown <= 0.0 and dragging == null \
+	if not sliding and _vault_cooldown <= 0.0 and dragging == null \
 			and (_vault_buffer > 0.0 or (not is_on_floor() and Input.is_action_pressed("vault"))):
 		var mdir := wish.normalized() if wish.length() > 0.2 else Vector3(-sin(aim_yaw), 0, -cos(aim_yaw))
-		var m = _find_mantle(mdir)
+		# crouched: the climb starts by standing up (only where there is headroom), so look for the ledge standing
+		var was_crouched := crouching
+		if was_crouched:
+			set_crouch(false)
+		var m = _find_mantle(mdir) if not crouching else null
+		if m == null and was_crouched:
+			set_crouch(true)
 		if m != null:
 			_vault_buffer = 0.0
 			_start_mantle(m, mdir)
@@ -892,7 +993,7 @@ func _physics_process(delta: float) -> void:
 			rig.hit_react(Vector3(-sin(rig.lower_yaw), 0, -cos(rig.lower_yaw)), _fall_speed * 2.0)
 		_fall_speed = 0.0
 
-	walking = Input.is_action_pressed("walk") and not sprinting and not crouching
+	walking = _held("walk") and not sprinting and not crouching
 	if dragging != null:
 		sprinting = false
 		aiming = false
@@ -995,7 +1096,7 @@ func _update_aim(delta: float) -> void:
 
 
 func _update_fp_aim(delta: float) -> void:
-	var rs := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.15)
+	var rs := _look_stick()
 	if rs.length() > 0.0:
 		var k := PAD_LOOK_SPEED * float(Settings.v.sensitivity) * (0.5 if aiming else 1.0) * delta / maxf(lerpf(1.0, float(current_weapon().stats.zoom), rig.aim_amt), 1.0)
 		aim_yaw = wrapf(aim_yaw - rs.x * absf(rs.x) * k * 1.4, -PI, PI)
@@ -1036,7 +1137,7 @@ func _update_mouse_aim() -> void:
 
 func _update_pad_aim(delta: float) -> void:
 	var cam_yaw: float = camera_rig.yaw if camera_rig else 0.0
-	var rs := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.2)
+	var rs := Input.get_vector("look_left", "look_right", "look_up", "look_down", maxf(float(Settings.v.get("pad_deadzone", 0.15)), 0.05))
 	if rs.length() > 0.25:
 		_pad_idle = 0.0
 		_pad_dir = (Basis(Vector3.UP, cam_yaw) * Vector3(rs.x, 0, rs.y)).normalized()
@@ -1610,6 +1711,7 @@ func _fp_recoil() -> void:
 
 
 func _fire() -> void:
+	spawn_shield = 0.0   # shooting ends spawn protection
 	if first_person:
 		if try_fire(aim_point):
 			shots_fired += 1
@@ -1771,10 +1873,12 @@ func _update_takedown(delta: float) -> void:
 				FX.blood(self, e.global_position + Vector3.UP * 1.35, back)
 				e.grabbed = false
 				e.apply_damage(e.health + 50.0, e.global_position + Vector3.UP * 1.0, -back, self)
+				Stealth.takedowns += 1
 				Stealth.emit_sound(self, e.global_position, 4.0, "takedown", self)
 			else:
 				Sfx.play(self, "groan", e.global_position + Vector3.UP * 1.3, -14.0, 0.1)
 				e.knock_out(-back)
+				Stealth.takedowns += 1
 				var m = get_tree().current_scene
 				if m != null and m.has_method("on_takedown"):
 					m.on_takedown(e)
@@ -1812,7 +1916,7 @@ func start_drag(body: Node3D) -> void:
 	_drag_crouched = crouching
 	set_crouch(true)   # stooped over him, one hand on his collar
 	body_candidate = null
-	Sfx.play_foley(self, "step_grass", body.global_position, -14.0, 0.2)
+	Sfx.play_foley(self, "footstep", body.global_position, -14.0, 0.2)   # pick-up rustle (there is no "step_grass" sound)
 
 
 ## Puts the body down where it is; in a bush or the dark it's hidden.
@@ -1830,6 +1934,9 @@ func drop_body() -> void:
 		var m = get_tree().current_scene
 		if m != null and m.get("hud") != null and Stealth.body_hidden(lvl, b):
 			m.hud.add_feed("BODY HIDDEN", Color(0.55, 0.85, 0.6))
+			if not b.has_meta("hidden_counted"):   # each body counts once for the grade
+				b.set_meta("hidden_counted", true)
+				Stealth.bodies_hidden += 1
 	_stealth_scan = 0.0
 
 

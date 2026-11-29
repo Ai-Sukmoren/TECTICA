@@ -48,6 +48,11 @@ var _tower_down := false
 ## [seconds after deploy, shots in the burst] (sound only; nothing spawns).
 const OPENING_BURSTS := [[1.5, 5], [4.0, 3], [7.5, 6], [11.0, 4]]
 const OPENING_RADIO_AT := 3.0
+const Layers = preload("res://scripts/core/layers.gd")
+## the LZ hold only counts down while someone stands this close to it
+const LZ_RADIUS := 9.0
+## enemies brought in mid-mission appear at least this far from every player, out of sight
+const SPAWN_CLEAR := 25.0
 var _opening_t := -1.0
 var _opening_shots: Array = []
 var _opening_radio := false
@@ -75,15 +80,17 @@ static func chapter_info(ch: String) -> Dictionary:
 	if ch == "ch2":
 		return {
 			"num": 2, "name": "NIGHTFALL", "hour": 20.6, "par": 780.0,
-			"location": "PINEWOOD VALLEY  -  RADIO OUTPOST KILO",
-			"sitrep": "THE INTEL POINTS TO THE OUTPOST RELAYING ENEMY COMMS",
+			"location": "PINEWOOD VALLEY  -  RADIO OUTPOST VEGA",
+			"sitrep": "THE DRIVE: THEIR CARGO CONVOYS ARE ROUTED BY RADIO FROM THE RIDGE OUTPOST",
+			"debrief": "OVERWATCH: The valley's gone dark. Without that relay, their convoys are blind - and so is whatever they were moving.",
 			"intel": "CUT THE POWER FIRST - THE FLOODLIGHTS DIE WITH IT  -  [T] FLASHLIGHT",
 		}
 	return {
 		"num": 1, "name": "TIMBERLINE", "hour": 8.0, "par": 600.0,
 		"location": "PINEWOOD VALLEY  -  NORTHERN LOGGING CAMP",
-		"sitrep": "HOSTILE MILITIA OCCUPIED THE CAMP AT 0400",
+		"sitrep": "THE RED PINE MILITIA SEIZED THE CAMP AT 0400  -  LOGGERS HELD INSIDE",
 		"intel": "THE WOODS HIDE YOU - CROUCH IN BUSHES  -  TREES STOP BULLETS",
+		"debrief": "OVERWATCH: Good work, Kilo. The loggers are out, and that drive is going to tell us what Red Pine is hauling.",
 	}
 
 
@@ -95,17 +102,26 @@ func setup(p_main, p_chapter: String) -> void:
 	if chapter == "ch2":
 		objectives = [
 			{"kind": "reach", "text": "INFILTRATE THE RADIO OUTPOST", "pos": level.outpost, "radius": 26.0},
-			{"kind": "charge", "text": "SABOTAGE THE GENERATOR", "id": "generator"},
-			{"kind": "charge", "text": "DESTROY THE RADIO TOWER", "id": "tower"},
-			{"kind": "reach", "text": "REACH THE EXTRACTION LZ", "pos": level.lz_north, "radius": 7.0},
-			{"kind": "hold", "text": "HOLD THE LZ UNTIL THE HELO LANDS", "pos": level.lz_north, "time": 50.0},
+			{"kind": "charge", "text": "SABOTAGE THE GENERATOR", "id": "generator",
+				"radio": "Generator first. Kill the power and those floodlights die with it."},
+			{"kind": "charge", "text": "DESTROY THE RADIO TOWER", "id": "tower",
+				"radio": "Lights are out. Now the tower - plant it and get clear."},
+			{"kind": "reach", "text": "REACH THE EXTRACTION LZ", "pos": level.lz_north, "radius": 7.0,
+				"radio": "Tower's down. The whole valley heard that - move to the LZ, north."},
+			{"kind": "hold", "text": "HOLD THE LZ UNTIL THE HELO LANDS", "pos": level.lz_north, "time": 50.0,
+				"radio": "RAVEN-6 is inbound. Hold that clearing, Kilo. Stay on the LZ."},
+			{"kind": "reach", "text": "BOARD THE HELO", "pos": level.lz_north, "radius": 5.0,
+				"who": "RAVEN-6", "radio": "Told you I'd come back. Get in!"},
 		]
 	else:
 		objectives = [
 			{"kind": "reach", "text": "INFILTRATE THE LOGGING CAMP", "pos": level.camp, "radius": 24.0},
-			{"kind": "clear", "text": "ELIMINATE THE CAMP GARRISON", "group": "camp", "pos": level.camp},
-			{"kind": "interact", "text": "DOWNLOAD THE INTEL", "id": "intel"},
-			{"kind": "reach", "text": "EXFIL TO THE RIVER CROSSING", "pos": level.bridge, "radius": 6.0},
+			{"kind": "clear", "text": "ELIMINATE THE CAMP GARRISON", "group": "camp", "pos": level.camp,
+				"radio": "You're in. Hostiles all over the camp - take them down before they finish the loggers."},
+			{"kind": "interact", "text": "DOWNLOAD THE INTEL", "id": "intel",
+				"radio": "Camp's clear. Loggers are running for the road. Their laptop is in the office - pull everything."},
+			{"kind": "reach", "text": "EXFIL TO THE RIVER CROSSING", "pos": level.bridge, "radius": 6.0,
+				"radio": "Drive's encrypted. Get it to the crossing, RAVEN-6 is waiting."},
 		]
 
 
@@ -123,7 +139,30 @@ func objective_pos():
 		return null
 	if o.has("id"):
 		return level.interact_points[o.id].pos
+	if String(o.kind) == "clear" and _group_alive(String(o.group)) <= 2:
+		# the last guards often chased the player out of the camp: mark the nearest one
+		var best = null
+		var best_d := INF
+		var pp: Vector3 = main.player.global_position
+		for e in main.enemies:
+			if is_instance_valid(e) and not e.is_dead and String(e.get_meta("group", "")) == String(o.group):
+				var d: float = pp.distance_to(e.global_position)
+				if d < best_d:
+					best_d = d
+					best = e.global_position
+		if best != null:
+			return best
 	return o.get("pos")
+
+
+## True while a living player is at the LZ (the hold timer pauses otherwise).
+func _lz_manned(o: Dictionary) -> bool:
+	var p: Vector3 = o.pos
+	for op in main.alive_players():
+		var q: Vector3 = op.global_position
+		if Vector2(q.x - p.x, q.z - p.z).length() < LZ_RADIUS:
+			return true
+	return false
 
 
 func objective_text() -> String:
@@ -136,6 +175,8 @@ func objective_text() -> String:
 			t += "   %d LEFT" % _group_alive(String(o.group))
 		"hold":
 			t += "   %d" % int(ceil(hold_timer))
+			if _reinforced and not _lz_manned(o):
+				t = "RETURN TO THE LZ  -  THE HELO WON'T LAND   %d" % int(ceil(hold_timer))
 		"charge":
 			if charge_t >= 0.0:
 				t = "CHARGE SET  -  GET CLEAR   %.1f" % charge_t
@@ -195,7 +236,7 @@ func _client_tick(delta: float) -> void:
 	_update_charge(delta, false)
 	_update_heli(delta)
 	var o := current()
-	if not o.is_empty() and String(o.kind) == "hold" and _reinforced:
+	if not o.is_empty() and String(o.kind) == "hold" and _reinforced and _lz_manned(o):
 		hold_timer = maxf(hold_timer - delta, 0.0)
 	var pressed := _local_interacting()
 	if pressed != _sent_interact and Net.sync:
@@ -249,7 +290,8 @@ func _physics_process(delta: float) -> void:
 					Net.sync.game_event("campaign", ["hold", hold_timer])
 				_spawn_reinforcements()
 				_spawn_heli()
-			hold_timer -= delta
+			if _lz_manned(o):
+				hold_timer -= delta
 			if not _wave2 and hold_timer < 28.0:
 				_wave2 = true
 				_spawn_reinforcements()
@@ -277,7 +319,7 @@ func _opening(delta: float) -> void:
 		Sfx.play(main, "shot_ak", at, 2.0)
 	if not _opening_radio and _opening_t >= OPENING_RADIO_AT and main.hud != null:
 		_opening_radio = true
-		main.hud.add_feed("RADIO  ·  SHOTS AT THE CAMP  ·  MOVE UP", main.hud.WARN)
+		main.hud.add_feed("RADIO  ·  THEY'RE EXECUTING THE LOGGERS  ·  MOVE UP, FAST", main.hud.WARN)
 
 
 func _advance() -> void:
@@ -289,8 +331,10 @@ func _advance() -> void:
 
 
 func _after_advance(done: Dictionary) -> void:
+	if chapter == "ch1" and String(done.get("kind", "")) == "interact" and Net.is_server():
+		_spawn_exfil_squad()
 	if String(done.get("kind", "")) == "interact":
-		Sfx.play(main, "kill", main.player.global_position, -4.0, 0.0)
+		Sfx.play_ui(main, "kill", -4.0, 0.0)
 		main.hud.add_feed("INTEL SECURED", Color(0.5, 1.0, 0.7))
 	Sfx.play(main, "mag_in", main.player.global_position, 0.0, 0.0)
 	if step >= objectives.size():
@@ -302,6 +346,8 @@ func _after_advance(done: Dictionary) -> void:
 		return
 	main.hud.add_feed("OBJECTIVE COMPLETE  ·  " + String(done.text), Color(0.5, 1.0, 0.7))
 	main.hud.wave_banner(String(current().text))
+	if current().has("radio"):
+		main.hud.add_feed("%s  ·  %s" % [String(current().get("who", "OVERWATCH")), String(current().radio).to_upper()], main.hud.WARN)
 	if String(current().kind) == "hold":
 		hold_timer = float(current().time)
 
@@ -465,14 +511,55 @@ func _burning(p: Vector3) -> void:
 
 func _spawn_reinforcements() -> void:
 	var lz: Vector3 = level.lz_north
-	var spots := [Vector3(-22, 0, -60), Vector3(-30, 0, -68), Vector3(24, 0, -66), Vector3(4, 0, -62)]
-	if _wave2:
-		spots = [Vector3(30, 0, -80), Vector3(-26, 0, -86), Vector3(-8, 0, -60)]
+	# around the LZ (the old fixed spots were partly inside the outpost wall), away from and out of
+	# sight of every player
+	var spots := _spawn_spots(lz, 30.0, 48.0, 3 if _wave2 else 4)
 	for s in spots:
 		var e = main.spawn_enemy({"pos": s, "yaw": 0.0, "patrol": [], "group": "reinforce"})
 		if e:
 			e.alert(lz)
 	main.hud.add_feed("ENEMY QRF INBOUND  ·  HOLD THE LZ", Color(1.0, 0.45, 0.35))
+
+
+## Chapter 1: the download is noticed. A squad comes up the road from the river, so the exfil is a
+## fighting withdrawal instead of a walk.
+func _spawn_exfil_squad() -> void:
+	var mid: Vector3 = level.camp.lerp(level.bridge, 0.6)
+	for s in _spawn_spots(mid, 8.0, 26.0, 4):
+		var e = main.spawn_enemy({"pos": s, "yaw": 0.0, "patrol": [], "group": "exfil"})
+		if e:
+			e.alert(main.player.global_position)
+	main.hud.add_feed("RADIO  ·  THEY KNOW THE DRIVE IS GONE  ·  SQUAD ON THE RIVER ROAD", Color(1.0, 0.45, 0.35))
+
+
+## Up to `count` walkable points `rmin`-`rmax` m around `center`, each at least SPAWN_CLEAR m from every
+## living player and hidden from their eyes; closer or visible points only if nothing else qualifies.
+func _spawn_spots(center: Vector3, rmin: float, rmax: float, count: int) -> Array:
+	var nav: RID = main.get_world_3d().navigation_map
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var players: Array = main.alive_players()
+	var good: Array = []
+	var fallback: Array = []
+	for i in 48:
+		if good.size() >= count:
+			break
+		var a := randf() * TAU
+		var r := randf_range(rmin, rmax)
+		var p := NavigationServer3D.map_get_closest_point(nav, center + Vector3(cos(a) * r, 0.0, sin(a) * r))
+		var ok := true
+		for op in players:
+			var eye: Vector3 = op.global_position + Vector3.UP * 1.6
+			if eye.distance_to(p) < SPAWN_CLEAR:
+				ok = false
+				break
+			var q := PhysicsRayQueryParameters3D.create(eye, p + Vector3.UP * 1.4, Layers.WORLD)
+			if space.intersect_ray(q).is_empty():
+				ok = false   # in plain view
+				break
+		(good if ok else fallback).append(p)
+	while good.size() < count and not fallback.is_empty():
+		good.append(fallback.pop_back())
+	return good
 
 
 func _spawn_heli() -> void:

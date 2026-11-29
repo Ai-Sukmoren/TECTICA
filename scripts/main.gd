@@ -60,6 +60,7 @@ const PVP_KILL_LIMIT := 15
 const PVP_TIME := 600.0
 const COOP_RESPAWN := 10.0
 const PVP_RESPAWN := 3.0
+const SPAWN_SHIELD := 1.5   # deathmatch: seconds a respawned player can't be hurt (firing ends it)
 
 static var best_grade := ""
 
@@ -313,6 +314,10 @@ func _ready() -> void:
 	warm.name = "GunWarmup"
 	warm.all_at_once = not _staged
 	add_child(warm)
+	if _staged:   # and every combat effect once (first shot / hit / blast used to hitch on shader compiles)
+		var fxwarm := preload("res://scripts/fx/fx_warmup.gd").new()
+		fxwarm.name = "FxWarmup"
+		add_child(fxwarm)
 	var zwarm = null
 	if director != null:   # and every zombie kind with its body, before the first wave
 		zwarm = ZombieWarmup.new()
@@ -538,17 +543,31 @@ func _setup_audio_bus() -> void:
 		var mi := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(mi, "Music")
 		AudioServer.set_bus_send(mi, "Master")
-	if AudioServer.get_bus_effect_count(0) == 0:
+	# World: everything heard in the game world (SFX + Foley send here). The low-health muffle and the
+	# flashbang duck live on it, so music, menu sounds and hit / kill confirms (UI bus) stay clear.
+	# A bus can only send to buses before it, so World is made before SFX and Foley.
+	if AudioServer.get_bus_index("World") == -1:
+		AudioServer.add_bus()
+		var wi := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(wi, "World")
+		AudioServer.set_bus_send(wi, "Master")
 		var lpf := AudioEffectLowPassFilter.new()
 		lpf.cutoff_hz = 20000.0
-		AudioServer.add_bus_effect(0, lpf)
-	_lowpass = AudioServer.get_bus_effect(0, 0) as AudioEffectLowPassFilter
+		AudioServer.add_bus_effect(wi, lpf)
+		AudioServer.add_bus_effect(wi, AudioEffectAmplify.new())   # flashbang duck (hud.flash_white)
+	_lowpass = AudioServer.get_bus_effect(AudioServer.get_bus_index("World"), 0) as AudioEffectLowPassFilter
+	# UI: menu sounds and hit / kill / headshot confirms: dry, not positional, never muffled or ducked
+	if AudioServer.get_bus_index("UI") == -1:
+		AudioServer.add_bus()
+		var ui := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(ui, "UI")
+		AudioServer.set_bus_send(ui, "Master")
 	if AudioServer.get_bus_index("SFX") != -1:
 		return
 	AudioServer.add_bus()
 	var idx := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(idx, "SFX")
-	AudioServer.set_bus_send(idx, "Master")
+	AudioServer.set_bus_send(idx, "World")
 	# a short, damped room: shots get some body without a long echo tail
 	var rev := AudioEffectReverb.new()
 	rev.room_size = 0.3
@@ -564,7 +583,7 @@ func _setup_audio_bus() -> void:
 	AudioServer.add_bus()
 	var fi := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(fi, "Foley")
-	AudioServer.set_bus_send(fi, "Master")
+	AudioServer.set_bus_send(fi, "World")
 
 
 ## The room the shots ring in: indoor maps (WAREHOUSE, BACKROOMS) get a bigger, wetter room with an early echo; outdoors
@@ -977,10 +996,15 @@ func _on_enemy_died(e: Node) -> void:
 
 
 ## Operation debrief: score from speed, accuracy, headshots and damage taken.
+var stealth_bonus := 0
+
+
 func _grade_mission() -> void:
 	var acc := 0.0 if player.shots_fired == 0 else float(player.shots_hit) / player.shots_fired
 	var par: float = float(campaign.info().par) if campaign else 420.0
-	mission_score = int(1000.0 + maxf(0.0, par - elapsed) * 1.5 + acc * 600.0 + headshot_kills * 60.0 - damage_taken * 2.5)
+	# stealth is slower, so it earns its own points: never seen, quiet takedowns, bodies out of sight
+	stealth_bonus = (0 if Stealth.alarm_raised else 350) + 50 * Stealth.takedowns + mini(100 * Stealth.bodies_hidden, 300)
+	mission_score = int(1000.0 + maxf(0.0, par - elapsed) * 1.5 + acc * 600.0 + headshot_kills * 60.0 - damage_taken * 2.5) + stealth_bonus
 	mission_score = maxi(mission_score, 0)
 	if mission_score >= 2200:
 		grade = "S"
@@ -1266,6 +1290,8 @@ func _update_respawn(delta: float) -> void:
 	if mode == "pvp":
 		var sp := net_pvp_spawn()
 		respawn_local(sp[0], float(sp[1]))
+		if player != null:
+			player.spawn_shield = SPAWN_SHIELD
 	elif alive_players().is_empty():
 		respawn_t = 1.0   # nobody to regroup with: wait (the host may end the mission)
 	else:
@@ -1284,7 +1310,7 @@ func net_spawn_for(_id: int) -> Array:
 ## Deathmatch spawn farthest from every other living operator.
 ## `exclude`: the fighter being placed (it should not keep away from itself);
 ## a new bot passes null so it also keeps clear of the local operator.
-func net_pvp_spawn(exclude: Node = player) -> Array:
+func net_pvp_spawn(exclude: Node = player, team: int = -999) -> Array:
 	var spots: Array = level.get("pvp_spawns") if level.get("pvp_spawns") != null else []
 	if spots.is_empty():
 		return [level.player_spawn, level.player_yaw]
@@ -1302,17 +1328,52 @@ func net_pvp_spawn(exclude: Node = player) -> Array:
 	var clear := spots.filter(func(s): return _spot_clear(s))
 	if not clear.is_empty():
 		spots = clear
+	# score: far from enemies only (teammates don't count against a spot, in TDM they help), and a
+	# big penalty when an enemy can already see it
+	var my_team: int = int(exclude.team) if team == -999 and exclude != null else team
+	var foes: Array = others.filter(func(o): return my_team == -999 or int(o.get("team")) != my_team)
+	var mates: Array = others.filter(func(o): return my_team != -999 and int(o.get("team")) == my_team)
+	var space := get_world_3d().direct_space_state
 	var best: Vector3 = spots[randi() % spots.size()]
-	var best_d := -1.0
+	var best_d := -INF
 	for s in spots:
-		var d := 1000.0 if others.is_empty() else INF
-		for p in others:
-			d = minf(d, (s as Vector3).distance_to(p.global_position))
+		var sv: Vector3 = s
+		var d := 1000.0 if foes.is_empty() else INF
+		for p in foes:
+			d = minf(d, sv.distance_to(p.global_position))
+			var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 1.6, sv + Vector3.UP * 1.4, Layers.WORLD)
+			if space.intersect_ray(q).is_empty():
+				d -= 40.0   # in an enemy's sight
+		if not mates.is_empty():
+			var m := INF
+			for p in mates:
+				m = minf(m, sv.distance_to(p.global_position))
+			if m < 4.0:
+				d -= 200.0   # never on top of a teammate (two bots on one spot stick together)
+			elif saved_tdm and m < 22.0:
+				d += 12.0    # TDM: near the team, not on top of the enemy
 		d += randf() * 6.0   # a little variety when nobody is around
 		if d > best_d:
 			best_d = d
-			best = s
-	return [best, randf() * TAU]
+			best = sv
+	return [best, _open_yaw(best)]
+
+
+## Facing for a new spawn: toward the most open direction (new players used to face a wall or a tree).
+func _open_yaw(at: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var best_yaw := randf() * TAU
+	var best_len := -1.0
+	for i in 8:
+		var yaw := i * TAU / 8.0
+		var dir := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		var from := at + Vector3.UP * 1.5
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + dir * 40.0, Layers.WORLD))
+		var len := 40.0 if hit.is_empty() else from.distance_to(hit.position)
+		if len > best_len + 0.5:
+			best_len = len
+			best_yaw = yaw
+	return best_yaw
 
 
 func _on_remote_player_died(p: Node) -> void:
@@ -1592,6 +1653,12 @@ func net_client_game(id: int, kind: String, args: Array) -> void:
 				campaign.net_interact[id] = bool(args[0])
 		"ammo":
 			var key := String(args[0])
+			# only a crate that exists, taken by that player standing at it
+			var crate = _ammo_by_pos.get(key)
+			var op = players.get(id)
+			if crate == null or not is_instance_valid(crate) or op == null or not is_instance_valid(op) \
+					or (op as Node3D).global_position.distance_to((crate as Node3D).global_position) > 4.0:
+				return
 			_remove_ammo(key)
 			_ammo_taken.append(key)
 			if Net.sync:
@@ -1606,7 +1673,7 @@ func _spawn_tdm_bots() -> void:
 func _spawn_tdm_bot(id: int) -> void:
 	if game_over:
 		return
-	var sp := net_pvp_spawn(null)
+	var sp := net_pvp_spawn(null, _team_for(id))
 	spawn_enemy({"pos": sp[0], "yaw": sp[1], "patrol": [], "group": "tdm_bot:%d:%d" % [id, _team_for(id)]})
 
 

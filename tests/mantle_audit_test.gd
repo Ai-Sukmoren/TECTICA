@@ -221,6 +221,43 @@ func refusals(main, id: String) -> void:
 			failures += 1
 		holder.queue_free()
 		await physics_frame
+	await crouched_climbs(main, at, dir)
+
+
+## Space pressed while crouched at a 1.6 m wall: stands up and climbs. The same under a low ceiling (no room to
+## stand): stays crouched and does not climb.
+func crouched_climbs(main, at: Vector3, dir: Vector3) -> void:
+	for low_ceiling in [false, true]:
+		var holder := Node3D.new()
+		main.add_child(holder)
+		_box(holder, at + dir * 1.35 + Vector3(0, 0.8, 0), Vector3(3.0, 1.6, 1.5))
+		if low_ceiling:
+			_box(holder, at + Vector3(0, 1.45, 0.2), Vector3(1.6, 0.2, 1.6))
+		p.global_position = at + Vector3.UP * 0.05
+		p.velocity = Vector3.ZERO
+		p.aim_yaw = atan2(-dir.x, -dir.z)
+		p.set_crouch(true)
+		for i in 20:
+			await physics_frame
+		Input.action_press("vault")
+		await physics_frame
+		await physics_frame
+		Input.action_release("vault")
+		var climbed := false
+		for i in 30:
+			await physics_frame
+			climbed = climbed or bool(p.mantling)
+		var ok: bool = climbed != low_ceiling and (not low_ceiling or p.crouching)
+		print("  crouched climb%s -> %s%s %s" % [" under a low ceiling" if low_ceiling else "", "climbs" if climbed else "no climb",
+				", still crouched" if p.crouching else "", "ok" if ok else "FAIL"])
+		if not ok:
+			failures += 1
+		while p.vaulting:
+			await physics_frame
+		holder.queue_free()
+		p.set_crouch(false)
+		await physics_frame
+		await physics_frame
 
 
 func _box(parent: Node3D, center: Vector3, size: Vector3) -> void:

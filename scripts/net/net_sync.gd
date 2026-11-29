@@ -13,11 +13,19 @@ extends Node
 const Net = preload("res://scripts/net/net.gd")
 const Loadout = preload("res://scripts/core/loadout.gd")
 const Grenade = preload("res://scripts/weapons/grenade.gd")
+const Data = preload("res://scripts/weapons/weapon_data.gd")
 
 const PLAYER_DT := 1.0 / 30.0
 const ENEMY_DT := 1.0 / 15.0
 const SLOW_DT := 0.5
 const READY_RETRY := 1.5
+## host-side limits on what a client may send (the host checks every c_* message)
+const MAX_HIT := 300.0          # one damage message (before the headshot multiplier); launcher blasts stay under it
+const MAX_HIT_RANGE := 300.0    # attacker to hit point
+const HITS_PER_S := 80.0        # damage / knock / prop / game messages per second (a shotgun sends one per pellet)
+const WORLD_RESEND := 1.0       # a client may ask for the full world snapshot at most this often (s)
+const HELLO_TIMEOUT := 15.0     # a peer that connects but never finishes joining is dropped
+const MAX_LOADOUT := 8
 
 var main
 ## host: peers whose world is loaded and in sync
@@ -28,6 +36,11 @@ var _tp := 0.0
 var _te := 0.0
 var _ts := 0.0
 var _retry := 0.0
+## host: per-peer message budget [tokens, last refill time], when each peer last got a world snapshot,
+## and peers that connected but haven't finished joining (-> time they connected)
+var _budget: Dictionary = {}
+var _world_sent: Dictionary = {}
+var _pending: Dictionary = {}
 
 
 func setup(p_main) -> void:
@@ -57,6 +70,13 @@ func is_host() -> bool:
 func _physics_process(delta: float) -> void:
 	if not Net.active or main == null:
 		return
+	if not _pending.is_empty() and multiplayer.is_server():
+		var now := Time.get_ticks_msec() / 1000.0
+		for id in _pending.keys():
+			if now - float(_pending[id]) > HELLO_TIMEOUT:
+				_pending.erase(id)
+				if multiplayer.get_peers().has(id) and not ready_peers.has(id):
+					multiplayer.multiplayer_peer.disconnect_peer(id)
 	if awaiting_world:
 		_retry -= delta
 		if _retry <= 0.0:
@@ -101,7 +121,12 @@ static func _clean_name(n: String, id: int) -> String:
 
 func _on_connected() -> void:
 	Net.status = "CONNECTED  ·  JOINING ..."
-	c_hello.rpc_id(1, Net.default_name())
+	c_hello.rpc_id(1, Net.default_name(), game_version())
+
+
+## Both sides must run the same build: message layouts change between versions.
+static func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
 
 
 func _on_connection_failed() -> void:
@@ -117,8 +142,10 @@ func _on_server_disconnected() -> void:
 		main.leave_to_title()
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass   # the newcomer introduces itself with c_hello
+func _on_peer_connected(id: int) -> void:
+	# the newcomer introduces itself with c_hello; one that never finishes joining is dropped
+	if multiplayer.is_server():
+		_pending[id] = Time.get_ticks_msec() / 1000.0
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -127,6 +154,9 @@ func _on_peer_disconnected(id: int) -> void:
 	var nm := String(Net.roster.get(id, {}).get("name", "PLAYER"))
 	Net.roster.erase(id)
 	ready_peers.erase(id)
+	_budget.erase(id)
+	_world_sent.erase(id)
+	_pending.erase(id)
 	main.remove_remote_player(id)
 	main.feed(nm + " LEFT", "dim")
 	for pid in ready_peers:
@@ -135,12 +165,91 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func c_hello(pname: String) -> void:
+func c_hello(pname: String, version: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if version != game_version():
+		s_refused.rpc_id(id, "HOST RUNS v%s  ·  YOU RUN v%s  ·  UPDATE TO JOIN" % [game_version(), version.left(16)])
+		_drop_later(id)
+		return
 	Net.roster[id] = {"name": _clean_name(pname, id), "loadout": []}
 	s_welcome.rpc_id(id, Net.kind, main.mode_token())
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_refused(reason: String) -> void:
+	var was := Net.active
+	Net.leave()
+	Net.status = reason.left(120)
+	if was and main != null:
+		main.leave_to_title()
+
+
+## Lets the refusal reach the peer before it is disconnected.
+func _drop_later(id: int) -> void:
+	await get_tree().create_timer(0.5).timeout
+	if multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(id):
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## Host: spends one message from a peer's budget. False when the peer is over the limit.
+func _spend(id: int, cost: float = 1.0) -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	var b: Array = _budget.get(id, [HITS_PER_S, now])
+	b[0] = minf(HITS_PER_S, float(b[0]) + (now - float(b[1])) * HITS_PER_S)
+	b[1] = now
+	_budget[id] = b
+	if float(b[0]) < cost:
+		return false
+	b[0] = float(b[0]) - cost
+	return true
+
+
+## Host: the operator a client controls (the only attacker it may claim), or null.
+func _operator_of(id: int) -> Node:
+	var p = main.players.get(id) if main != null else null
+	return p if p != null and is_instance_valid(p) else null
+
+
+## Host: a client's loadout reduced to known weapons, valid attachments and short plain values.
+static func clean_loadout(loadout) -> Array:
+	var out: Array = []
+	if not (loadout is Array):
+		return out
+	for s in loadout:
+		if out.size() >= MAX_LOADOUT:
+			break
+		if s is Dictionary:
+			if (s as Dictionary).has("outfit"):
+				out.append({"outfit": str(s.outfit).left(48)})
+			continue
+		var id := ""
+		if s is String or s is StringName:
+			id = String(s)
+		elif s is Array and not (s as Array).is_empty() and (s[0] is String or s[0] is StringName):
+			id = String(s[0])
+		if not Data.WEAPONS.has(id):
+			continue
+		if not (s is Array):
+			out.append(id)
+			continue
+		var att := {}
+		if s.size() > 1 and s[1] is Dictionary:
+			for k in s[1]:
+				if (k is String or k is StringName) and (s[1][k] is String or s[1][k] is StringName):
+					att[String(k)] = String(s[1][k])
+		var spec: Array = [id, Data.sanitize(id, att)]
+		if s.size() > 2:
+			spec.append(str(s[2]).left(48))
+		if s.size() > 3:
+			spec.append(s[3] if s[3] is Dictionary and (s[3] as Dictionary).size() <= 16 else {})
+		if s.size() > 4:
+			spec.append(str(s[4]).left(48))
+		if s.size() > 5:
+			spec.append(s[5] if s[5] is Dictionary and (s[5] as Dictionary).size() <= 32 else {})
+		out.append(spec)
+	return out
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -156,13 +265,21 @@ func c_ready(pname: String, loadout: Array) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
-	var info := {"name": _clean_name(pname, id), "loadout": loadout, "team": main._team_for(id)}
-	Net.roster[id] = info
+	if not Net.roster.has(id):
+		return   # c_hello first (it checks the version)
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_world_sent.get(id, -100.0)) < WORLD_RESEND:
+		return   # retries come every READY_RETRY; faster is spam (each one sends the whole world)
+	_world_sent[id] = now
+	_pending.erase(id)
+	var info := {"name": _clean_name(pname, id), "loadout": clean_loadout(loadout), "team": main._team_for(id)}
 	var spawn: Array
 	if ready_peers.has(id) and main.players.has(id) and is_instance_valid(main.players[id]):
 		var p = main.players[id]
+		info = Net.roster.get(id, info)   # already in: keep what the others were sent
 		spawn = [p.global_position, p.aim_yaw]   # duplicate request: resend the world only
 	else:
+		Net.roster[id] = info
 		spawn = main.net_spawn_for(id)
 		main.add_remote_player(id, info, spawn[0], spawn[1])
 		for pid in ready_peers:
@@ -292,7 +409,7 @@ func _apply_event(node: Node, kind: String, args: Array) -> void:
 				node.net_sever(String(args[0]), String(args[1]), args[2])
 		"loadout":
 			# zombie shop purchase: show the new gun and remember it for respawns / late joiners
-			var pack: Array = args[0]
+			var pack: Array = clean_loadout(args[0]) if multiplayer.is_server() else (args[0] if args[0] is Array else [])
 			var specs: Array = pack.filter(func(s): return not (s is Dictionary))
 			if not specs.is_empty():
 				node.set_loadout(specs)
@@ -331,10 +448,20 @@ func send_damage(target: Node, amount: float, pos: Vector3, dir: Vector3, attack
 
 @rpc("any_peer", "call_remote", "reliable")
 func c_damage(nm: String, amount: float, pos: Vector3, dir: Vector3, an: String) -> void:
-	var t = main.get_node_or_null(nm)
-	if t == null or t.get("is_dead") == true:
+	var id := multiplayer.get_remote_sender_id()
+	if not ready_peers.has(id) or not _spend(id):
 		return
-	var attacker: Node = main.get_node_or_null(an) if an != "" else null
+	# a client only ever hurts things with its own operator: the attacker name it sends is ignored,
+	# so it can't fake kill credit or friendly fire
+	var attacker := _operator_of(id)
+	var t = main.get_node_or_null(nm)
+	if t == null or t.get("is_dead") == true or attacker == null or attacker.get("is_dead") == true:
+		return
+	if not (amount > 0.0 and amount <= MAX_HIT) or not (t is Node3D) \
+			or (attacker as Node3D).global_position.distance_to(pos) > MAX_HIT_RANGE \
+			or (t as Node3D).global_position.distance_to(pos) > 4.0:
+		return
+	an = String(attacker.name)
 	if Net.owns(t):
 		t.apply_damage(amount, pos, dir, attacker)
 	else:
@@ -362,6 +489,9 @@ func send_knock(target: Node, v: Vector3) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func c_knock(nm: String, v: Vector3) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not ready_peers.has(id) or not _spend(id):
+		return
 	var t = main.get_node_or_null(nm)
 	if t == null or t.get("is_dead") == true or v.length() > 30.0:
 		return
@@ -390,6 +520,12 @@ func send_prop(prop: Node, kind: String, amount: float, a: Vector3, b: Vector3) 
 
 @rpc("any_peer", "call_remote", "reliable")
 func c_prop(id: int, kind: String, amount: float, a: Vector3, b: Vector3) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if not ready_peers.has(sender) or not _spend(sender) or not (amount > 0.0 and amount <= MAX_HIT):
+		return
+	var op := _operator_of(sender)
+	if op == null or (op as Node3D).global_position.distance_to(a) > MAX_HIT_RANGE:
+		return
 	var p = main.level.prop_by_id(id)
 	if p == null or p.destroyed:
 		return
@@ -484,8 +620,9 @@ func client_game(kind: String, args: Array = []) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func c_game(kind: String, args: Array) -> void:
-	if multiplayer.is_server():
-		main.net_client_game(multiplayer.get_remote_sender_id(), kind, args)
+	var id := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and ready_peers.has(id) and not args.is_empty() and _spend(id):
+		main.net_client_game(id, kind, args)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")

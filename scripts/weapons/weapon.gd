@@ -527,7 +527,9 @@ func fire(shooter: CharacterBody3D, origin: Vector3, target: Vector3, spread_deg
 		if not hit.is_empty():
 			end = hit.position
 			var col: Object = hit.collider
-			if col != null and col.has_method("apply_damage"):
+			if col != null and col.has_method("can_be_damaged_by") and not col.can_be_damaged_by(shooter):
+				pass   # dead, a teammate or shielded: the round stops here but it is not a hit
+			elif col != null and col.has_method("apply_damage"):
 				var dist := origin.distance_to(end)
 				var falloff := clampf(1.0 - maxf(dist - float(stats.falloff_start), 0.0) / 60.0, 0.5, 1.0)
 				var hs: bool = col.apply_damage(float(stats.damage) * falloff, end, dir, shooter)

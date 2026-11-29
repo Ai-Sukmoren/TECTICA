@@ -87,8 +87,8 @@ const _PISTOL_OPTICS := ["iron"]
 const WEAPONS := {
 	"as_val": {
 		"name": "AS VAL", "category": "ASSAULT RIFLE", "kind": "rifle", "model": "as_val",
-		"mag": 30, "reserve": 150, "rpm": 900, "auto": true, "pellets": 1,
-		"damage": 34.0, "range": 70.0, "falloff_start": 28.0,
+		"mag": 30, "reserve": 150, "rpm": 740, "auto": true, "pellets": 1,
+		"damage": 34.0, "range": 70.0, "falloff_start": 18.0,   # subsonic: 3-shot kill up close, 4 past ~20 m
 		"spread_hip": 3.2, "spread_aim": 0.6, "spread_move": 2.6,
 		"bloom_add": 0.32, "bloom_max": 3.0, "bloom_recover": 6.0,
 		"recoil": 0.56, "reload": 2.2, "reload_empty": 2.8,
@@ -266,7 +266,7 @@ const WEAPONS := {
 	"mosin": {
 		"name": "MOSIN-NAGANT", "category": "BOLT-ACTION", "kind": "rifle", "model": "mosin",
 		"mag": 5, "reserve": 30, "rpm": 40, "auto": false, "pellets": 1,
-		"damage": 95.0, "range": 130.0, "falloff_start": 80.0, "pierce": true,
+		"damage": 100.0, "range": 130.0, "falloff_start": 80.0, "pierce": true,   # one-shot body kill, slower than the M700
 		"spread_hip": 4.5, "spread_aim": 0.2, "spread_move": 3.6,
 		"bloom_add": 0.0, "bloom_max": 0.0, "bloom_recover": 10.0,
 		"recoil": 1.95, "reload": 3.2, "reload_empty": 3.6,

@@ -43,6 +43,8 @@ const TRUNK_RADIUS := 0.18
 ## with only its leaves to stand on a body dropped into the box and wedged there.
 const BLOCKS := ["hedge"]
 const RAMP_WIDTH := 1.8
+## A standing bot's eye above the floor, a little under the real ~1.52 m so leaning and bob never dip below it.
+const STAND_EYE := 1.45
 
 var map_key := "warehouse"
 var _walkable: Array = []
@@ -453,11 +455,18 @@ func _generate_cover() -> void:
 			var cell := Vector3i(floori(p.x), floori(p.y / 1.5), floori(p.z))
 			if taken.has(cell):
 				continue
+			# the spot sits on the real floor (the navigation mesh floats ~0.2 m over it), so every eye height added
+			# to a cover spot (here, level.can_fire_from, enemy peeks) is the body's real one: measured from the mesh,
+			# cover too tall to shoot over passed as low cover and bots peeked into it
+			var fh: Dictionary = ray.call(p + Vector3.UP * 0.3, p + Vector3.DOWN * 0.6)
+			if not fh.is_empty():
+				p.y = (fh.position as Vector3).y
 			var low: Dictionary = ray.call(p + Vector3.UP * 0.85, p + Vector3.UP * 0.85 + n * 1.3)
 			if low.is_empty() or (low.normal as Vector3).dot(n) > -0.5:
 				continue   # a drop or a kerb, or a sloping face: nothing to hide behind
 			var peek := Vector3.ZERO
-			if not ray.call(p + Vector3.UP * 1.5, p + Vector3.UP * 1.5 + n * 1.3).is_empty():
+			var eye := p + Vector3.UP * STAND_EYE
+			if not ray.call(eye, eye + n * 1.3).is_empty():
 				# a wall: only worth it at a corner a sidestep clears
 				var ok := false
 				for side in [1.0, -1.0]:
@@ -466,9 +475,9 @@ func _generate_cover() -> void:
 					var on_mesh := NavigationServer3D.map_get_closest_point(map, q)
 					if Vector2(on_mesh.x - q.x, on_mesh.z - q.z).length() > 0.3 or absf(on_mesh.y - q.y) > 0.5:
 						continue
-					if not ray.call(p + Vector3.UP * 1.45, q + Vector3.UP * 1.45).is_empty():
+					if not ray.call(eye, eye + off).is_empty():
 						continue
-					if ray.call(q + Vector3.UP * 1.45, q + Vector3.UP * 1.45 + n * 1.3).is_empty():
+					if ray.call(eye + off, eye + off + n * 1.3).is_empty():
 						peek = off
 						ok = true
 						break

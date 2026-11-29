@@ -11,8 +11,10 @@ const TEXT := Color(0.93, 0.87, 0.76, 0.96)   # sand
 const DIM := Color(0.72, 0.65, 0.53, 0.88)    # khaki
 const WARN := Color(0.88, 0.64, 0.3)          # ochre
 const DANGER := Color(0.86, 0.36, 0.24)       # rust
-const RED := Color(0.78, 0.3, 0.2)            # danger / hostile accent (kill cam, enemies, damage)
-const BRAND := Color(0.45, 0.52, 0.23)        # olive fill: the primary button, selection marks
+# RED and BRAND were lifted / darkened for contrast (sand text on BRAND 2.97 -> ~4.6:1, RED on PANEL
+# 4.1 -> ~5:1) and to keep red apart from olive in lightness for red-green colour-blind players
+const RED := Color(0.92, 0.36, 0.3)           # danger / hostile accent (kill cam, enemies, damage)
+const BRAND := Color(0.33, 0.39, 0.17)        # olive fill: the primary button, selection marks
 const PANEL := Color(0.075, 0.06, 0.048)      # dark-brown panel
 const LINE := Color(0.93, 0.87, 0.76, 0.14)   # hairline rules and frames
 

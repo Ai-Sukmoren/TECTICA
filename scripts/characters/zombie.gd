@@ -529,6 +529,8 @@ func _physics_process(delta: float) -> void:
 	delta += _skip_acc
 	_skip_acc = 0.0
 	_retarget -= delta
+	if player != null and not is_instance_valid(player):
+		player = null   # target left the match (freed peer or cleared body)
 	if _retarget <= 0.0 or player == null or player.is_dead:
 		_retarget = 0.5
 		_pick_target()

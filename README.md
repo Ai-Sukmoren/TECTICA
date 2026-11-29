@@ -13,9 +13,27 @@ Soldiers, the forest map, FX and sound are generated in code; the other maps, mo
 | [![Watch the TECTICA gameplay trailer](docs/screenshots/v139-gameplay-trailer-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-gameplay-trailer.mp4) | [![Watch the TECTICA rifle reveal](docs/screenshots/v139-rifle-reveal-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-rifle-reveal.mp4) |
 | Weapon inspect, then the gunsmith in one take: attachments installed and swapped, attachment skins, gun skins, ending on the exact P90 from the gameplay. Through its reflex sight into real Backrooms combat: a 120 fps slow-motion headshot, a tactical reload, a weapon switch and a scoped kill. | The battle rifle in a dark studio: macro details, the gun taken apart, its bolt cycled, and a 360° orbit. Specs are the game's own values. |
 
-## 🆕 What's new in v1.53.0
+## 🆕 What's new in v1.54.0
 
-**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.53.0-beta)
+**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.54.0-beta) · [video (40 s)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.54.0-beta/tectica-update-1.54.mp4)
+
+A whole-game review pass: bugs, fairness online, campaign, sound, accessibility and speed.
+
+- **Campaign:** the Chapter 2 LZ hold only counts down while someone stands on the LZ, then **BOARD THE HELO**. Taking the intel in Chapter 1 sends a squad up the river road, so the exfil is a fight. Radio lines for each objective, a debrief on the end screen, and the mission grade now rewards stealth (no alarm, takedowns, hidden bodies). The last guards of the camp are marked.
+- **Fairer fights:** in top-down, enemies only see and shoot you as far as your screen shows, and a guard shooting at you from off screen gets a red arrow. Zombies no longer spawn in view or next to a co-op teammate, and a wave no longer stalls when you run far away. Deathmatch spawns avoid enemies' sight, face open ground and give 1.5 s of protection (firing ends it).
+- **Online:** the host now checks everything a client sends (damage, props, ammo, loadouts), players on different versions are told to update, and the room list resists spam.
+- **Sound:** in top-down you hear from your operator, not the camera (enemy footsteps carry again). Hit and kill sounds are clear and centred; low health no longer muffles the music; two flashbangs no longer leave the sound quieter.
+- **Balance:** AS VAL 900 → 740 rpm with earlier falloff; Mosin-Nagant 95 → 100 damage (one-shot to the body).
+- **Accessibility (SETTINGS → GAME):** aim, sprint and slow walk can be press-to-toggle; invert look; stick deadzone; flashbang white-out strength. Higher-contrast buttons and red, HP numbers on squad bars, outlined HUD text, UI scale up to 160 %.
+- **Menus:** picking a map no longer reloads it (it loads on DEPLOY); the gunsmith hides the HUD behind it.
+- **Fixes:** dying mid-takedown left the guard frozen and unhurtable; a squad could stop flanking for good; no hit marker while scoped; hits on teammates counted for accuracy.
+- **Speed:** lighter dense grass in the forest, cheaper lamp shadows on HIGH, and every combat effect is warmed up under the loading screen (no hitch on the first shot or blast).
+
+![Chapter 2: the hold only counts down on the LZ](docs/screenshots/v1540-lz.jpg)
+
+## What came in v1.53.0
+
+[release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.53.0-beta)
 
 - **New look:** a new TECTICA logo and app icon, and every screen redone in the logo's colours: sand text, olive buttons and selection, dark-brown panels; the red accents are kept for danger and enemies.
 - **New UI font:** Saira (SIL Open Font License) replaces the pixel font in menus and the HUD.
@@ -390,8 +408,8 @@ Needs a 64-bit Windows 10/11 PC with a Vulkan-capable graphics card.
   example `B7AHG`) is shown on the multiplayer screen, in the top-left corner while you play, and under
   **Esc → COPY JOIN CODE**. Tell it to your friends.
 - **Co-op zombies on any map:** on **HOST CO-OP**, press A/D (or ←/→) to pick a chapter or
-  **ZOMBIE SURVIVAL** on any map (Pinewood Valley, Dead End). Friends who join load the same map.
-- **PvP on any map:** on **HOST PVP DEATHMATCH**, press A/D (or ←/→) to pick Pinewood Valley or Dead End.
+  **ZOMBIE SURVIVAL** on any map (Pinewood Valley, Warehouse, Backrooms, Tokyo). Friends who join load the same map.
+- **PvP on any map:** on **HOST PVP DEATHMATCH**, press A/D (or ←/→) to pick the map.
 - **Join a friend:** **MULTIPLAYER → JOIN**, type the code, press **Enter**.
 - A 5-character code works for friends on the **same Wi-Fi / network** or on the **same Tailscale network**
   (there is one code for each). The code is the host's address packed into a few letters; there is no lobby server.

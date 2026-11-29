@@ -717,11 +717,13 @@ func apply_quality(q: int) -> void:
 			continue   # its prop was destroyed
 		var l: OmniLight3D = entry.light
 		l.shadow_enabled = (q == 2) or (q == 1 and entry.shadow)
+		# HIGH: 2 shadow passes per lamp instead of the cube's 6
+		l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if q == 2 else OmniLight3D.SHADOW_DUAL_PARABOLOID
 		if not l.distance_fade_enabled:
 			l.distance_fade_enabled = true   # only very far away
 			l.distance_fade_begin = 70.0
 			l.distance_fade_length = 15.0
-		l.distance_fade_shadow = 24.0 if q < 2 else 34.0   # far lights skip the shadow pass
+		l.distance_fade_shadow = 20.0 if q < 2 else 34.0   # far lights skip the shadow pass
 	for p in _dust:
 		p.visible = q >= 1
 		p.emitting = q >= 1
@@ -842,8 +844,11 @@ func find_cover(agent: Node3D, threat: Vector3, retreat: bool = false, keep = nu
 		var c = e[1]
 		if not is_covered(c.pos, threat):
 			continue
+		var exposure := route_exposure(agent, c.pos, threat)
+		if exposure < 0.0:
+			continue   # on a part of the navigation mesh he can't walk to: he would stop short and hide in the open
 		checked += 1
-		var score: float = e[0] + route_exposure(agent, c.pos, threat) * COVER_ROUTE_WEIGHT
+		var score: float = e[0] + exposure * COVER_ROUTE_WEIGHT
 		if not can_fire_from(c, threat):
 			score += COVER_BLIND_COST   # safe, but he could never shoot back from it
 		if score < best_score:
@@ -867,12 +872,15 @@ var last_cover_score := INF
 
 ## Share (0..1) of the walk from `agent` to `to`, along its real navmesh path, that
 ## the threat can see: a spot behind a wall is no good if getting there means
-## crossing open ground under fire.
+## crossing open ground under fire. -1 when the path cannot reach `to`.
 func route_exposure(agent: Node3D, to: Vector3, threat: Vector3) -> float:
 	var nav_map: RID = agent.get_world_3d().navigation_map
 	var path := NavigationServer3D.map_get_path(nav_map, agent.global_position, to, true)
 	if path.size() < 2:
 		return 0.0
+	var end: Vector3 = path[path.size() - 1]
+	if Vector2(end.x - to.x, end.z - to.z).length() > 0.6:
+		return -1.0
 	var space := get_world_3d().direct_space_state
 	var eye := threat + Vector3(0, 1.5, 0)
 	var seen := 0

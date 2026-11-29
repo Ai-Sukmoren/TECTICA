@@ -692,11 +692,17 @@ func _clear_flash() -> void:
 			(mi as MeshInstance3D).material_overlay = null
 
 
-## Called by hitscan weapons. Returns true on a headshot.
-func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, attacker: Node) -> bool:
+## Whether a hit from `attacker` would be applied at all (not dead, not a teammate). Weapons ask this
+## first so a refused hit is not counted as a hit (accuracy, hit marker, grade).
+func can_be_damaged_by(attacker: Node) -> bool:
 	if is_dead:
 		return false
-	if attacker != null and attacker != self and attacker.get("team") == team:
+	return attacker == null or attacker == self or attacker.get("team") != team
+
+
+## Called by hitscan weapons. Returns true on a headshot.
+func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, attacker: Node) -> bool:
+	if not can_be_damaged_by(attacker):
 		return false
 	var headshot := is_head_hit(hit_pos)
 	if not Net.owns(self):

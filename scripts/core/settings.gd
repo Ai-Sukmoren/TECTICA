@@ -34,7 +34,13 @@ const SETTINGS_VERSION := 5
 const ROWS := {
 	"GAME": [
 		["sensitivity", "LOOK SENSITIVITY", 0.2, 3.0, 0.1],
+		["invert_y", "INVERT LOOK UP / DOWN", null],
+		["pad_deadzone", "STICK DEADZONE", 0.05, 0.4, 0.01],
+		["aim_toggle", "AIM: PRESS TO TOGGLE", null],
+		["sprint_toggle", "SPRINT: PRESS TO TOGGLE", null],
+		["walk_toggle", "SLOW WALK: PRESS TO TOGGLE", null],
 		["shake", "CAMERA SHAKE", 0.0, 1.5, 0.1],
+		["flash_strength", "FLASHBANG WHITE-OUT", 0.2, 1.0, 0.05],
 		["show_fps", "SHOW FPS", null],
 		["damage_numbers", "DAMAGE NUMBERS", null],
 		["killcam", "KILL CAM", null],
@@ -64,7 +70,7 @@ const ROWS := {
 		["retro_crt", "RETRO CRT FILTER", null],
 		["film_grain", "FILM GRAIN & LENS FX", null],
 		["window_mode", "DISPLAY MODE", WINDOW],
-		["ui_scale", "UI SCALE", 0.7, 1.3, 0.05],
+		["ui_scale", "UI SCALE", 0.7, 1.6, 0.05],
 		["max_fps", "FRAME RATE LIMIT", ["30", "60", "120", "144", "240", "300 (MAX)"]],
 		["vsync", "V-SYNC", null],
 	],
@@ -97,6 +103,8 @@ static var v := {
 	"ssao": true, "ssr": true, "ssil": false, "gi": false, "fog": true, "bloom": true,
 	"brightness": 1.0, "retro_crt": false, "window_mode": 1, "max_fps": 1, "ui_scale": 1.0,
 	"mp_name": "", "mp_ip": "127.0.0.1", "mp_port": 7777,
+	"invert_y": false, "pad_deadzone": 0.15, "aim_toggle": false, "sprint_toggle": false, "walk_toggle": false,
+	"flash_strength": 1.0,
 }
 static var _loaded := false
 static var _background := false
@@ -242,6 +250,7 @@ static func apply() -> void:
 	_set_bus("Music", float(v.music_volume))
 	_set_bus("SFX", float(v.sfx_volume))
 	_set_bus("Foley", float(v.sfx_volume))   # footsteps follow the effects slider
+	_set_bus("UI", float(v.sfx_volume))      # menu sounds and hit confirms too
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(v.vsync) else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = BACKGROUND_FPS if _background else FPS_CAPS[clampi(int(v.max_fps), 0, FPS_CAPS.size() - 1)]
 	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):

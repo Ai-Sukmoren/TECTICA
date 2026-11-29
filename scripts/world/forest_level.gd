@@ -671,7 +671,7 @@ func _watchtower(p: Vector3, rot: float, searchlight: bool) -> void:
 		s.rotation.x = -0.32
 		root.add_child(s)
 		lamp_lights.append({"light": s, "base": 6.0, "group": "outpost", "sweep": true})
-		lights.append({"light": s, "shadow": true})
+		lights.append({"light": s, "shadow": true, "ultra_shadow": true})   # it sweeps: its shadow re-renders every frame
 
 
 func _build_logging_camp() -> void:
@@ -1176,6 +1176,7 @@ class GrassMaker:
 	var _i := 0
 	var _layer := 0
 	var _tufts: Array
+	var _fill_tufts: Array
 	var _mat: Material
 	var _rng := RandomNumberGenerator.new()
 	var _gn := 0
@@ -1203,6 +1204,7 @@ class GrassMaker:
 			match _phase:
 				0:
 					_tufts = [Nature.grass_tuft_mesh(5), Nature.grass_tuft_mesh(6)]
+					_fill_tufts = [Nature.grass_tuft_mesh(5, 9, 1.7), Nature.grass_tuft_mesh(6, 9, 1.7)]
 					_mat = Nature.grass_material()
 					_rng.seed = 4242
 					# growth map (1 m cells): 0 = bare (roads, creek, pads) .. 1 = open meadow.
@@ -1240,7 +1242,10 @@ class GrassMaker:
 						for k in 2:
 							for ck in _per_chunk[k]:
 								if not _per_chunk[k][ck].is_empty():
-									out.append([_tufts[k], _mat, lv._mm_resource(_tufts[k], _per_chunk[k][ck]), 42.0 if _layer == 0 else 34.0, _layer == 1])
+									# dense fill: the light tuft, shown to 24 m (it was the full tuft to 34 m: most of
+									# the forest's ~4.5 M triangles)
+									var tm: Mesh = _tufts[k] if _layer == 0 else _fill_tufts[k]
+									out.append([tm, _mat, lv._mm_resource(tm, _per_chunk[k][ck]), 42.0 if _layer == 0 else 24.0, _layer == 1])
 						_layer += 1
 						_i = 0
 						_per_chunk = [{}, {}]
@@ -1465,13 +1470,16 @@ func apply_quality(q: int) -> void:
 	for entry in lights:
 		var l = entry.light   # untyped: a destroyed prop's light is a freed instance
 		if is_instance_valid(l):
-			l.shadow_enabled = (q == 2) or (q == 1 and entry.shadow)
+			l.shadow_enabled = (q == 2) or (q == 1 and entry.shadow and not entry.get("ultra_shadow", false))
+			if l is OmniLight3D:
+				# HIGH: 2 shadow passes per lamp instead of the cube's 6
+				l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if q == 2 else OmniLight3D.SHADOW_DUAL_PARABOLOID
 			# far lights keep lighting but stop re-rendering the scene for shadows
 			if not l.distance_fade_enabled:
 				l.distance_fade_enabled = true   # lights without a fade: only very far away
 				l.distance_fade_begin = 70.0
 				l.distance_fade_length = 15.0
-			l.distance_fade_shadow = 24.0 if q < 2 else 34.0
+			l.distance_fade_shadow = 20.0 if q < 2 else 34.0
 
 
 func _bake_navigation() -> void:

@@ -254,27 +254,56 @@ func spawn_puppet(nm: String, pos: Vector3, args: Array) -> void:
 	main.enemies.append(z)
 
 
+## Closer than this to any living player: no spawn there.
+const SPAWN_MIN := 14.0
+
+
+func _near_any(ops: Array, p: Vector3) -> bool:
+	for op in ops:
+		if (op as Node3D).global_position.distance_to(p) < SPAWN_MIN:
+			return true
+	return false
+
+
+## True when any living player has a clear line to `p`, or `p` is inside this machine's top-down view.
+func _seen(ops: Array, p: Vector3) -> bool:
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	for op in ops:
+		var eye: Vector3 = (op as Node3D).global_position + Vector3(0, 1.5, 0)
+		if space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, p + Vector3(0, 1.2, 0), 1)).is_empty():
+			return true
+	var cam := main.get_viewport().get_camera_3d()
+	if cam != null and main.player != null and not main.player.first_person and cam.is_position_in_frustum(p + Vector3.UP):
+		return true   # behind a tree but on screen: it would pop into view
+	return false
+
+
 func _spawn_one(force_kind: String = "") -> bool:
 	var alive_ops: Array = main.alive_players()
 	if alive_ops.is_empty():
 		return false
 	var player = alive_ops[randi() % alive_ops.size()]
 	var level = main.level
-	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
 	var map: RID = main.get_world_3d().navigation_map
-	var eye: Vector3 = player.global_position + Vector3(0, 1.5, 0)
+	# near the chosen player, but kept clear of EVERY player (co-op used to spawn one beside another)
 	var hidden: Array = []
 	var visible: Array = []
 	for sp in level.zombie_spawns:
 		var p: Vector3 = sp
 		var d := p.distance_to(player.global_position)
-		if d < 11.0 or d > 45.0:
+		if d < 14.0 or d > 45.0 or _near_any(alive_ops, p):
 			continue
-		var q := PhysicsRayQueryParameters3D.create(eye, p + Vector3(0, 1.2, 0), 1)
-		if space.intersect_ray(q).is_empty():
-			visible.append(p)
-		else:
-			hidden.append(p)
+		(visible if _seen(alive_ops, p) else hidden).append(p)
+	if hidden.is_empty():
+		# the player ran far from the map's spawn ring (a wave used to stall forever): spawn off the
+		# navigation mesh around him instead
+		for i in 16:
+			var a := randf() * TAU
+			var r := randf_range(20.0, 34.0)
+			var p := NavigationServer3D.map_get_closest_point(map, player.global_position + Vector3(cos(a) * r, 0.0, sin(a) * r))
+			if p.distance_to(player.global_position) >= 14.0 and not _near_any(alive_ops, p) and not _seen(alive_ops, p):
+				hidden.append(p)
+				break
 	var pool := hidden if not hidden.is_empty() else visible
 	if pool.is_empty():
 		return false

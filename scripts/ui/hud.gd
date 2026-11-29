@@ -250,17 +250,17 @@ func on_hit(killed: bool, headshot: bool, damage: float = 0.0, at: Vector3 = Vec
 	hit_marker = 0.25
 	hit_kill = killed
 	hit_head = headshot
-	var ear: Vector3 = player.global_position + Vector3.UP * 1.6
+	# confirms are UI sounds: centred, dry, and not squashed by the shot fired on the same frame
 	if headshot:
-		Sfx.play(player, "headshot", ear, -7.0, 0.04)
+		Sfx.play_ui(player, "headshot", -7.0, 0.04)
 	if killed:
-		Sfx.play(player, "kill", ear, -6.0 if not headshot else -2.0, 0.0)
+		Sfx.play_ui(player, "kill", -6.0 if not headshot else -2.0, 0.0)
 		# kill confirm: a camera punch and (single-player) a split-second freeze
 		if camera_rig:
 			camera_rig.add_shake(0.45 if headshot else 0.3)
 		_hitstop(0.06 if headshot else 0.04)
 	elif not headshot:
-		Sfx.play(player, "hitmarker", ear, -10.0, 0.05)
+		Sfx.play_ui(player, "hitmarker", -10.0, 0.05)
 	if damage > 0.0 and at != Vector3.ZERO and bool(Settings.v.get("damage_numbers", true)):
 		# rapid hits on the same target add up into one number that pops again
 		var tid := target.get_instance_id() if target != null else 0
@@ -281,16 +281,26 @@ func on_hit(killed: bool, headshot: bool, damage: float = 0.0, at: Vector3 = Vec
 
 ## Blinded by a flashbang: white screen, muffled sound, ringing ears.
 func flash_white(seconds: float, strength: float) -> void:
+	strength *= float(Settings.v.get("flash_strength", 1.0))   # accessibility: a softer white-out
 	_flash_len = maxf(seconds, 0.3)
 	_flash_t = _flash_len
 	if player:
-		Sfx.play(player, "tinnitus", player.global_position + Vector3.UP * 1.6, lerpf(-14.0, -4.0, strength), 0.0)
-	var bus := AudioServer.get_bus_index("SFX")
-	if bus >= 0:
-		var base := AudioServer.get_bus_volume_db(bus)
-		AudioServer.set_bus_volume_db(bus, base - 14.0 * strength)
-		var tw := create_tween().set_ignore_time_scale(true)
-		tw.tween_method(func(v: float): AudioServer.set_bus_volume_db(bus, v), base - 14.0 * strength, base, seconds)
+		Sfx.play_ui(player, "tinnitus", lerpf(-14.0, -4.0, strength), 0.0)   # in the head: not ducked
+	# duck the whole world (shots and footsteps) on the World bus's own gain stage, never the user's
+	# volume: a second flash during the first one's recovery used to save the lowered level as "base"
+	var bus := AudioServer.get_bus_index("World")
+	if bus >= 0 and AudioServer.get_bus_effect_count(bus) > 1:
+		var amp := AudioServer.get_bus_effect(bus, 1) as AudioEffectAmplify
+		if amp != null:
+			if _duck_tween != null and _duck_tween.is_valid():
+				_duck_tween.kill()
+			var depth := minf(amp.volume_db, -14.0 * strength)   # a weaker flash never lifts a deeper duck
+			amp.volume_db = depth
+			_duck_tween = create_tween().set_ignore_time_scale(true)
+			_duck_tween.tween_property(amp, "volume_db", 0.0, seconds)
+
+
+var _duck_tween: Tween
 
 
 ## Freezes the action for a moment on a kill. Never in multiplayer: other
@@ -375,7 +385,7 @@ func _menu_entries() -> Array:
 		{"id": "mode", "sec": "PLAY", "label": "MODE", "value": _play_label(kind), "arrow": true},
 	]
 	if kind != "campaign":
-		e.append({"id": "map", "sec": "PLAY", "label": "MAP", "value": String(main.MAPS[main.map_id]), "arrow": true})
+		e.append({"id": "map", "sec": "PLAY", "label": "MAP", "value": String(main.MAPS[menu_map()]), "arrow": true})
 	if kind in ["tdm", "ffa"]:
 		e.append({"id": "bots", "sec": "PLAY", "label": "AI BOTS", "value": str(_solo_tdm_bots if kind == "tdm" else _solo_ffa_bots), "arrow": true})
 	e += [
@@ -432,7 +442,7 @@ func _deploy_summary() -> String:
 	var kind := _play_kind()
 	if kind == "campaign":
 		return "TRAINING  ·  THE RANGE" if main.mode == "training" else "CAMPAIGN  ·  PINEWOOD VALLEY"
-	var map := String(main.MAPS[main.map_id])
+	var map := String(main.MAPS[menu_map()])
 	if kind == "zombie":
 		return "ZOMBIE SURVIVAL  ·  " + map
 	return "%s  ·  %s  ·  %d BOTS" % ["TEAM DEATHMATCH" if kind == "tdm" else "FREE FOR ALL", map, _solo_tdm_bots if kind == "tdm" else _solo_ffa_bots]
@@ -479,7 +489,14 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 				# the operator's team and the other side, in FFA every bot fights everyone
 				var bots := _solo_tdm_bots if kind == "tdm" else _solo_ffa_bots
 				if Net.host("pvp", Net.port, false) == OK:
-					main.net_enter_world("%s%d@%s" % [kind, bots, main.map_id])
+					main.net_enter_world("%s%d@%s" % [kind, bots, menu_map()])
+				pending_map = ""
+			elif pending_map != "":
+				# the map picked while browsing loads once, now, straight into the match
+				main.saved_map = pending_map
+				pending_map = ""
+				main.quick_restart = true
+				main.set_mode(main.mode)
 			else:
 				_deploy()
 		"mp":
@@ -493,8 +510,10 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 				_solo_ffa_bots = 1 + posmod(_solo_ffa_bots - 1 + step, 8)       # 1 .. 8
 		"map":
 			last_menu_index = i
+			# browsing only changes the choice; the map loads once on DEPLOY (each press used to reload it)
 			var ids: Array = main.playable_maps()
-			main.set_map(ids[posmod(ids.find(main.map_id) + (dir if dir != 0 else 1), ids.size())])
+			var nxt: String = ids[posmod(ids.find(menu_map()) + (dir if dir != 0 else 1), ids.size())]
+			pending_map = "" if nxt == main.map_id else nxt
 		"armory":
 			armory.open()
 		"mode":
@@ -523,6 +542,14 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 			print("[quit] title menu QUIT (menu_index=%d)" % menu_index)
 			Settings.mark_clean_exit()
 			get_tree().quit()
+
+
+## Title menu: a map picked with the arrows but not loaded yet ("" = the one on screen).
+var pending_map := ""
+
+
+func menu_map() -> String:
+	return pending_map if pending_map != "" else String(main.map_id)
 
 
 func _select_mode(mode: String) -> void:
@@ -593,6 +620,11 @@ func _deploy(allow_cutscene: bool = true) -> void:
 func _finish_deploy(after_cutscene: bool = false) -> void:
 	cutscene = null
 	briefing_t = -1.0 if after_cutscene else 0.0   # the cutscene was the briefing
+	if after_cutscene and main.campaign != null:
+		# the skipped SITREP card held the gameplay tip: keep it as a feed line
+		var tip := String(main.campaign.info().get("intel", ""))
+		if tip != "":
+			add_feed("INTEL  ·  " + tip, ACCENT)
 	help_timer = 0.0 if main.training != null or main.is_zombie_mode() else 18.0
 	get_tree().paused = false
 	player.set_first_person(main.start_first_person)
@@ -770,7 +802,7 @@ func _show_progression() -> void:
 		if kind == "level":
 			wave_banner("RANK UP")
 		if player != null:
-			Sfx.play(player, "kill" if kind != "weapon" else "mag_in", player.global_position + Vector3.UP, -2.0, 0.0)
+			Sfx.play_ui(player, "kill" if kind != "weapon" else "mag_in", -2.0, 0.0)
 
 
 ## Marks hostiles the operator has line of sight to (shown on the radar).
@@ -805,7 +837,11 @@ func _text(c: Control, pos: Vector2, s: String, size: int, color: Color,
 		c.draw_string_outline(_font_display, pos + Vector2(1, 1), s, align, width, ds, 3, Color(0, 0, 0, color.a * 0.35))
 		c.draw_string(_font_display, pos, s, align, width, ds, color)
 		return
-	c.draw_string(_font_bold if bold else _font, pos, s, align, width, size + 1, color)
+	# every other line: at least 11 pt, with a thin dark edge so it reads over snow, fog or muzzle flash
+	var f: Font = _font_bold if bold else _font
+	var fs := maxi(size, 11) + 1
+	c.draw_string_outline(f, pos, s, align, width, fs, 2, Color(0, 0, 0, color.a * 0.45))
+	c.draw_string(f, pos, s, align, width, fs, color)
 
 
 static var _letters_re: RegEx
@@ -972,7 +1008,7 @@ func _draw_overlay(c: Control) -> void:
 	if _flash_t > 0.0:
 		# full white for the first part, then a slow fade back to sight
 		var k := _flash_t / _flash_len
-		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(1, 1, 0.97, clampf(k * 1.6, 0.0, 1.0)))
+		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(1, 1, 0.97, clampf(k * 1.6, 0.0, 1.0) * float(Settings.v.get("flash_strength", 1.0))))
 
 	if briefing_t >= 0.0:
 		_draw_letterbox(c, vp)
@@ -1010,7 +1046,7 @@ func _draw_overlay(c: Control) -> void:
 		_text(c, Vector2(vp.x - 330, 86), "MELEE", 30, TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 300, true)
 		_text(c, Vector2(vp.x - 330, 120), "BACKSTAB x%.1f  ·  HOLD FIRE TO KEEP SLASHING" % float(w.stats.get("backstab", 1.0)), 11, DIM, HORIZONTAL_ALIGNMENT_RIGHT, 300)
 	else:
-		_text(c, Vector2(vp.x - 330, 86), "%d" % w.ammo, 42, ammo_col, HORIZONTAL_ALIGNMENT_RIGHT, 230, true)
+		_num(c, Vector2(vp.x - 330, 86), "%d" % w.ammo, 42, ammo_col, HORIZONTAL_ALIGNMENT_RIGHT, 230)
 		_text(c, Vector2(vp.x - 95, 86), "/ %d" % w.reserve, 18, DIM)
 		var pips := int(w.stats.mag)
 		if pips > 45:
@@ -1188,10 +1224,14 @@ func _draw_overlay(c: Control) -> void:
 			_text(c, Vector2(0, vp.y * 0.5), head, 44, ACCENT if won else DANGER, HORIZONTAL_ALIGNMENT_CENTER, vp.x, true)
 			_text(c, Vector2(0, vp.y * 0.5 + 40), "KILLS %d    ·    ACCURACY %d%%    ·    TIME %s" % [total - alive, int(acc), main.time_string()],
 					15, TEXT, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
+			if won and main.campaign != null and String(main.campaign.info().get("debrief", "")) != "":
+				# under the grade and score (the continue prompt sits at +70)
+				_text(c, Vector2(vp.x * 0.1, vp.y * 0.5 + 172), String(main.campaign.info().debrief), 15, Color(TEXT, 0.92),
+						HORIZONTAL_ALIGNMENT_CENTER, vp.x * 0.8)
 			if won and main.grade != "":
 				var gcol := ACCENT if main.grade in ["S", "A"] else WARN
 				_text(c, Vector2(0, vp.y * 0.5 + 112), "GRADE  " + main.grade, 40, gcol, HORIZONTAL_ALIGNMENT_CENTER, vp.x, true)
-				_text(c, Vector2(0, vp.y * 0.5 + 136), "SCORE %d   ·   HEADSHOTS %d   ·   DAMAGE TAKEN %d   ·   BEST %s" % [main.mission_score, main.headshot_kills, int(main.damage_taken), main.best_grade],
+				_text(c, Vector2(0, vp.y * 0.5 + 136), "SCORE %d   ·   HEADSHOTS %d   ·   DAMAGE TAKEN %d   ·   STEALTH +%d   ·   BEST %s" % [main.mission_score, main.headshot_kills, int(main.damage_taken), main.stealth_bonus, main.best_grade],
 						12, DIM, HORIZONTAL_ALIGNMENT_CENTER, vp.x)
 		var prompt := "Enter / A to redeploy"
 		if won and main.mode == "training":
@@ -1336,7 +1376,7 @@ func _draw_main_menu(c: Control, vp: Vector2) -> void:
 		_menu_rects.append(r)
 		var sel := i == menu_index
 		if big:
-			c.draw_rect(r, Color(BRAND, 1.0 if sel else 0.78))
+			c.draw_rect(r, Color(BRAND, 1.0 if sel else 0.9))
 			if sel:
 				c.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 2.0), Vector2(r.size.x, 2.0)), Color(TEXT, 0.6))
 			_text(c, Vector2(r.position.x + 18.0, r.position.y + r.size.y * 0.5 + 10.0), String(e.label), 26, TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
@@ -1450,12 +1490,12 @@ func _mission_lines() -> Array:
 	if kind in ["tdm", "ffa"]:
 		var bots := _solo_tdm_bots if kind == "tdm" else _solo_ffa_bots
 		return [["TEAM DEATHMATCH" if kind == "tdm" else "FREE FOR ALL", 26, TEXT],
-				[String(main.MAPS[main.map_id]) + "  ·  VS AI", 12, ACCENT],
+				[String(main.MAPS[menu_map()]) + "  ·  VS AI", 12, ACCENT],
 				["%d AI bots split between your team and theirs." % bots if kind == "tdm" else "%d AI bots, everyone for themselves." % bots, 13, Color(TEXT, 0.8)],
 				["FIRST TO %d KILLS  ·  10 MINUTES" % main.PVP_KILL_LIMIT, 13, ACCENT]]
 	if main.is_zombie_mode():
-		var out: Array = [["ZOMBIE SURVIVAL", 26, TEXT], [String(main.MAPS[main.map_id]) + "  ·  OUTBREAK", 12, ACCENT]]
-		out.append(["Survive endless waves after dark.", 13, Color(TEXT, 0.8)])
+		var out: Array = [["ZOMBIE SURVIVAL", 26, TEXT], [String(main.MAPS[menu_map()]) + "  ·  OUTBREAK", 12, ACCENT]]
+		out.append(["The militia's cargo got out. Survive the night.", 13, Color(TEXT, 0.8)])
 		if main.director != null and main.director.best_wave > 0:
 			out.append(["BEST  WAVE %d   ·   SCORE %d" % [main.director.best_wave, main.director.best_score], 13, ACCENT])
 		return out
@@ -1873,9 +1913,9 @@ func _draw_reticle(c: Control) -> void:
 		col = Color(Color(1.0, 0.85, 0.2) if int(Settings.v.crosshair_color) == 4 else Color(1.0, 0.35, 0.3), col.a)
 	var ads: bool = player.first_person and player.rig.aim_amt > 0.7
 	if player.is_scoped():
+		# the scope replaces the crosshair; the reload ring and hit marker still draw over it
 		_draw_scope(c, m, bool(player.current_weapon().stats.scope), bool(player.current_weapon().stats.get("ring", false)))
-		return
-	if ads:
+	elif ads:
 		pass  # the weapon's own red dot / iron sights take over
 	elif player.first_person and player.rig.aim_amt > 0.15:
 		c.draw_circle(m, 1.6, Color(col, 1.0 - player.rig.aim_amt))
@@ -2033,17 +2073,21 @@ func _draw_awareness_markers(c: Control) -> void:
 		var st := int(e.state)
 		var aw := float(e.awareness)
 		var noticing: bool = e.sees_player and aw > 0.03 and not e.is_in_combat()
+		# in a fight, a guard shooting at you from off screen gets a red arrow too
+		var firing_at_me: bool = e.is_in_combat() and e.sees_player and e.get("player") == player
 		if player.first_person and not _spotted.has(e) and not noticing:
 			continue
 		var head: Vector3 = e.global_position + Vector3(0, 2.25, 0)
 		var behind := cam.is_position_behind(head)
 		var p := Vector2.ZERO if behind else cam.unproject_position(head)
 		if behind or not screen.has_point(p):
-			if noticing:
+			if noticing or firing_at_me:
 				var rel: Vector3 = cam.global_transform.affine_inverse() * e.global_position
 				var dir := Vector2(rel.x, rel.z).normalized()
 				var at := vp * 0.5 + dir * 110.0
-				var col := _awareness_color(aw)
+				var col := DANGER if firing_at_me else _awareness_color(aw)
+				if firing_at_me:
+					aw = 1.0
 				var tip := at + dir * 10.0
 				var side := Vector2(-dir.y, dir.x) * 7.0
 				c.draw_colored_polygon(PackedVector2Array([tip, at - dir * 4.0 + side, at - dir * 4.0 - side]), Color(col, 0.35 + 0.65 * aw))
@@ -2862,7 +2906,7 @@ func _mp_open() -> void:
 	Net.port = int(Settings.v.get("mp_port", Net.port))
 	_mp_port_text = str(Net.port)
 	_mp_coop_mode = main.mode_token() if main.mode_token() in _mp_coop_options() else "ch1"
-	_mp_pvp_map = main.map_id if main.map_available(main.map_id) else "forest"
+	_mp_pvp_map = menu_map() if main.map_available(menu_map()) else "forest"
 
 
 ## Co-op host choices: each campaign chapter, then Zombie Survival on every map
@@ -3110,6 +3154,8 @@ func _draw_squad(c: Control, vp: Vector2) -> void:
 		_text(c, Vector2(x, y), nm + ("   DOWN" if p.is_dead else ""), 12, ACCENT if id == Net.my_id() else (DANGER if p.is_dead else TEXT))
 		c.draw_rect(Rect2(x + 150, y - 8, 70, 5), Color(0, 0, 0, 0.5))
 		c.draw_rect(Rect2(x + 150, y - 8, 70 * hpf, 5), ACCENT if hpf > 0.5 else (WARN if hpf > 0.25 else DANGER))
+		# the number too: the bar's colour alone is lost on colour-blind players
+		_text(c, Vector2(x + 226, y), "%d" % int(ceil(hpf * 100.0)), 11, DIM)
 
 
 func _draw_pvp_over(c: Control, vp: Vector2) -> void:

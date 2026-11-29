@@ -340,18 +340,19 @@ static func grass_material() -> ShaderMaterial:
 
 
 ## One tuft: a clump of thin, curved, tapered blades of mixed height.
-static func grass_tuft_mesh(seed_value: int = 5) -> ArrayMesh:
+## `blades` / `width`: the dense fill layer uses a lighter tuft (fewer, wider blades: a third of the triangles).
+static func grass_tuft_mesh(seed_value: int = 5, blades: int = 26, width: float = 1.0) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# many thin blades (4-9 mm wide) instead of a few broad ones
-	for i in 26:
+	for i in blades:
 		var a := rng.randf() * TAU
 		var r := sqrt(rng.randf()) * 0.24
 		var base := Vector3(cos(a) * r, 0, sin(a) * r)
 		var face := rng.randf() * TAU
-		var side := Vector3(cos(face), 0, sin(face)) * rng.randf_range(0.004, 0.009)
+		var side := Vector3(cos(face), 0, sin(face)) * rng.randf_range(0.004, 0.009) * width
 		var h := rng.randf_range(0.1, 0.4) * (1.25 if i % 7 == 0 else 1.0)
 		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.04, 0.22) * h * 2.0
 		var mid := base + lean * 0.3 + Vector3(0, h * 0.55, 0)

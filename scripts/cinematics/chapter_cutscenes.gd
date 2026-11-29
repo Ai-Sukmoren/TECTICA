@@ -116,7 +116,7 @@ static func _ch1(main) -> Dictionary:
 		[33.5, "path", {"actor": "heli", "keys": leave}],
 		[33.6, "look", {"actor": "player", "at": _actor("heli"), "rate": 2.0}],
 		[35.5, "loop", {"name": "wind", "vol": -16.0, "fade": 4.0}],
-		[36.3, "line", {"who": "OVERWATCH", "text": "Camp's north of you, through the trees. Make it quiet.", "dur": 3.6, "radio": true}],
+		[36.3, "line", {"who": "OVERWATCH", "text": "Camp's north of you, through the trees. They're killing the loggers - make it fast.", "dur": 3.6, "radio": true}],
 		[38.5, "loop", {"name": "rotor", "vol": -70.0, "fade": 5.0}],
 		[40.0, "game_view", {}],
 		[41.0, "letterbox", {"to": 0.0, "dur": 3.0}],

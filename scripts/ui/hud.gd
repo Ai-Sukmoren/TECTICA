@@ -378,12 +378,25 @@ func add_feed(text: String, color: Color = TEXT) -> void:
 ## PLAY is one MODE choice with only the rows that mode uses under it: a
 ## campaign chapter plays its own map; Zombie Survival takes a MAP; a match
 ## against AI takes a MAP and a number of BOTS. DEPLOY starts what is shown.
+## A first-time operator gets three ways in at the top instead (_first_time()).
 func _menu_entries() -> Array:
 	var kind := _play_kind()
-	var e: Array = [
-		{"id": "deploy", "sec": "PLAY", "label": "DEPLOY", "value": _deploy_summary(), "big": true},
-		{"id": "mode", "sec": "PLAY", "label": "MODE", "value": _play_label(kind), "arrow": true},
-	]
+	var e: Array = []
+	if _first_time():
+		e += [
+			{"id": "start_training", "sec": "PLAY", "label": "PRACTICE", "big": true},
+			{"id": "start_ch1", "sec": "PLAY", "label": "START CHAPTER 1", "big": true},
+			{"id": "start_zombie", "sec": "PLAY", "label": "ZOMBIE SURVIVAL", "big": true},
+		]
+		if not (vs_ai == "" and main.mode in ["training", "ch1", "zombie"]):
+			# another mode picked under MORE MODES: DEPLOY starts it as usual
+			e.append({"id": "deploy", "sec": "PLAY", "label": "DEPLOY", "value": _deploy_summary()})
+		e.append({"id": "mode", "sec": "PLAY", "label": "MORE MODES", "value": _play_label(kind), "arrow": true})
+	else:
+		e += [
+			{"id": "deploy", "sec": "PLAY", "label": "DEPLOY", "value": _deploy_summary(), "big": true},
+			{"id": "mode", "sec": "PLAY", "label": "MODE", "value": _play_label(kind), "arrow": true},
+		]
 	if kind != "campaign":
 		e.append({"id": "map", "sec": "PLAY", "label": "MAP", "value": String(main.MAPS[menu_map()]), "arrow": true})
 	if kind in ["tdm", "ffa"]:
@@ -410,6 +423,12 @@ func _menu_entries() -> Array:
 
 func _menu_items() -> Array:
 	return _menu_entries()
+
+
+## No finished training or chapter yet (the same test that sends a new operator
+## to training, main.gd _new_player_start); multiplayer keeps the usual menu.
+func _first_time() -> bool:
+	return Campaign.completed.is_empty() and not Net.active
 
 
 ## What the PLAY section is set to: "campaign", "zombie", "tdm" or "ffa".
@@ -483,22 +502,21 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 		"update":
 			OS.shell_open("https://github.com/Ai-Sukmoren/TECTICA/releases/latest")
 		"deploy":
-			var kind := _play_kind()
-			if kind in ["tdm", "ffa"]:
-				# a local match (no network) on the chosen map: TDM splits the bots between
-				# the operator's team and the other side, in FFA every bot fights everyone
-				var bots := _solo_tdm_bots if kind == "tdm" else _solo_ffa_bots
-				if Net.host("pvp", Net.port, false) == OK:
-					main.net_enter_world("%s%d@%s" % [kind, bots, menu_map()])
-				pending_map = ""
-			elif pending_map != "":
-				# the map picked while browsing loads once, now, straight into the match
-				main.saved_map = pending_map
-				pending_map = ""
-				main.quick_restart = true
-				main.set_mode(main.mode)
+			_deploy_selected()
+		"start_training", "start_ch1", "start_zombie":
+			last_menu_index = i
+			var m := String(e[i].id).trim_prefix("start_")
+			if vs_ai == "" and m == main.mode:
+				_deploy_selected()
 			else:
-				_deploy()
+				# another mode: load it (as MODE does) and go straight in, cutscene included
+				vs_ai = ""
+				if pending_map != "":
+					main.saved_map = pending_map
+					pending_map = ""
+				main.quick_restart = true
+				main.get_script().play_intro_next = true
+				main.set_mode(m)
 		"mp":
 			_mp_open()
 		"bots":
@@ -542,6 +560,26 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 			print("[quit] title menu QUIT (menu_index=%d)" % menu_index)
 			Settings.mark_clean_exit()
 			get_tree().quit()
+
+
+## DEPLOY: starts what the PLAY rows show.
+func _deploy_selected() -> void:
+	var kind := _play_kind()
+	if kind in ["tdm", "ffa"]:
+		# a local match (no network) on the chosen map: TDM splits the bots between
+		# the operator's team and the other side, in FFA every bot fights everyone
+		var bots := _solo_tdm_bots if kind == "tdm" else _solo_ffa_bots
+		if Net.host("pvp", Net.port, false) == OK:
+			main.net_enter_world("%s%d@%s" % [kind, bots, menu_map()])
+		pending_map = ""
+	elif pending_map != "":
+		# the map picked while browsing loads once, now, straight into the match
+		main.saved_map = pending_map
+		pending_map = ""
+		main.quick_restart = true
+		main.set_mode(main.mode)
+	else:
+		_deploy()
 
 
 ## Title menu: a map picked with the arrows but not loaded yet ("" = the one on screen).
@@ -1346,13 +1384,14 @@ func _draw_main_menu(c: Control, vp: Vector2) -> void:
 	var row_w := (panel_w - pad * 3.0) * 0.5 if two_col else panel_w - pad * 2.0
 	var top := 40.0 + logo_h + 56.0
 	var avail := vp.y - top - 70.0
-	var row_h := clampf(avail / (entries.size() + 3.6), 30.0, 40.0)
+	var bigs := entries.filter(func(row): return bool(row.get("big", false))).size()   # each 0.45 of a row taller
+	var row_h := clampf(avail / (entries.size() + 3.15 + 0.45 * bigs), 30.0, 40.0)
 	if two_col:
 		var counts := [0, 0]
 		for e in entries:
 			counts[1 if String(e.sec) == "SYSTEM" else 0] += 1
 		var secs := 2.0   # section headers in the busier column
-		row_h = clampf((avail - secs * 30.0) / (maxf(counts[0] + 0.45, counts[1])), 30.0, 48.0)
+		row_h = clampf((avail - secs * 30.0) / (maxf(counts[0] + 0.45 * bigs, counts[1])), 30.0, 48.0)
 	var col_y := [top, top]
 	var cy := top
 	var sec := ""
@@ -1376,7 +1415,8 @@ func _draw_main_menu(c: Control, vp: Vector2) -> void:
 		_menu_rects.append(r)
 		var sel := i == menu_index
 		if big:
-			c.draw_rect(r, Color(BRAND, 1.0 if sel else 0.9))
+			# several big rows (first-time PLAY): the ones not in focus step back
+			c.draw_rect(r, Color(BRAND, 1.0 if sel else (0.9 if bigs == 1 else 0.38)))
 			if sel:
 				c.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 2.0), Vector2(r.size.x, 2.0)), Color(TEXT, 0.6))
 			_text(c, Vector2(r.position.x + 18.0, r.position.y + r.size.y * 0.5 + 10.0), String(e.label), 26, TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, true)

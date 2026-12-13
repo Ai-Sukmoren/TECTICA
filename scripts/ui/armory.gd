@@ -506,6 +506,8 @@ func _set_outfit_preview(id: String) -> void:
 	var rig := SoldierRig.new()
 	_pivot.add_child(rig)
 	rig.build(Outfits.palette(id))
+	if id == Outfits.DEFAULT:
+		rig.use_tactical_model()
 	_cam.fov = 30.0
 	_cam.position = Vector3(0, 1.0, 4.4)
 	_cam.look_at(Vector3(0, 0.92, 0), Vector3.UP)

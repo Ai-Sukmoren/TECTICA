@@ -398,13 +398,15 @@ func _build_lz(p: Vector3, flare: bool) -> void:
 	var pad := MeshInstance3D.new()
 	pad.mesh = ML.cylinder(6.0, 6.0, 0.06, 32)
 	pad.material_override = M.concrete("helipad", Color(0.36, 0.37, 0.35), 0.4)
-	pad.position = p + Vector3(0, 0.03, 0)
+	# This is a decal-like surface on the flat terrain collider. Keep the
+	# top just clear of it so planted soles do not sink through the concrete.
+	pad.position = p + Vector3(0, -0.028, 0)
 	pad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pad)
 	var paint := M.solid(Color(0.9, 0.85, 0.7), 0.8)
 	for sx in [-1.0, 1.0]:
-		_floor_patch(p + Vector3(sx * 1.2, 0.07, 0), Vector2(0.5, 4.0), paint)
-	_floor_patch(p + Vector3(0, 0.07, 0), Vector2(2.4, 0.5), paint)
+		_floor_patch(p + Vector3(sx * 1.2, 0.004, 0), Vector2(0.5, 4.0), paint)
+	_floor_patch(p + Vector3(0, 0.004, 0), Vector2(2.4, 0.5), paint)
 	for i in 12:
 		var a := TAU * i / 12.0
 		var l := MeshInstance3D.new()

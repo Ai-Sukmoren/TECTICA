@@ -202,8 +202,14 @@ func steps(id: String, w, n: int, dt: float, state: String, checked: bool) -> vo
 		# both hands on the gun through the sprint (and while aiming)
 		if not w.is_melee() and state in ["sprint", "ads"] and rig.sprint_amt > 0.9 or state == "ads" and rig.aim_amt > 0.95 and not w.is_melee():
 			var holds: Array = rig.hold_markers()
-			var gr: float = rig.hands[1].global_position.distance_to(holds[1].global_position)
-			var gl: float = rig.hands[0].global_position.distance_to(holds[0].global_position)
+			var hr: Vector3 = (holds[1] as Node3D).global_position
+			var hl: Vector3 = (holds[0] as Node3D).global_position
+			if rig._fp_fingers_shown():
+				# the jointed glove rests its palm on the weapon's surface, a measured step from the marker
+				hr = rig._palm_on_surface((holds[1] as Node3D).global_transform, 1).origin
+				hl = rig._palm_on_surface((holds[0] as Node3D).global_transform, 0).origin
+			var gr: float = rig.hands[1].global_position.distance_to(hr)
+			var gl: float = rig.hands[0].global_position.distance_to(hl)
 			var gap := maxf(gr, gl)
 			if state == "sprint":
 				worst.sprint_grip = maxf(worst.sprint_grip, gap)

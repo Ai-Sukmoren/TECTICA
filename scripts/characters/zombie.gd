@@ -7,6 +7,7 @@ extends "res://scripts/characters/soldier.gd"
 const Types = preload("res://scripts/characters/zombie_types.gd")
 const Mat = preload("res://scripts/core/materials.gd")
 const Geo = preload("res://scripts/core/mesh_lib.gd")
+const Body = preload("res://scripts/characters/body_mesh.gd")
 
 const Palettes = preload("res://scripts/core/palettes.gd")
 const CreatureBody = preload("res://scripts/characters/creature_body.gd")
@@ -649,6 +650,7 @@ func _type_palette(variant: int) -> Dictionary:
 			palette.headgear = "helmet"
 			palette.helmet = Mat.painted_metal("infected_helmet", Color(0.16, 0.23, 0.28))
 			palette.vest = palette.helmet
+			palette.trousers = Mat.fabric("infected_slate", Color(0.16, 0.23, 0.28))
 		"dog", "bat":
 			palette.headgear = "none"
 			palette.eyes = false
@@ -670,35 +672,48 @@ func _type_palette(variant: int) -> Dictionary:
 func _build_type_details() -> void:
 	if kind == "armored":
 		var plate := MeshInstance3D.new()
-		plate.mesh = Geo.box(Vector3(0.44, 0.39, 0.10))
+		plate.mesh = Body.carrier()
+		plate.scale = Vector3(1.2, 1.16, 1.33)
 		plate.material_override = Mat.painted_metal("infected_plate", Color(0.19, 0.27, 0.32))
 		plate.position = Vector3(0, 0.08, -0.18)
 		rig.chest.add_child(plate)
 		var stripe := MeshInstance3D.new()
-		stripe.mesh = Geo.box(Vector3(0.32, 0.045, 0.012))
-		stripe.material_override = Mat.solid(Color(0.85, 0.63, 0.16))
-		stripe.position = Vector3(0, 0.12, -0.238)
+		stripe.mesh = Geo.rbox(Vector3(0.30, 0.042, 0.012))
+		stripe.material_override = Mat.matte("infected_stripe", Color(0.85, 0.63, 0.16), 0.66)
+		stripe.position = Vector3(0, 0.12, -0.234)
 		rig.chest.add_child(stripe)
+		for side in [-1.0, 1.0]:
+			for height in [-0.051, 0.191]:
+				rig._mesh(rig.chest, Geo.rbox(Vector3(0.032, 0.029, 0.015)), rig.palette.detail, Vector3(side * 0.14, height, -0.23))
+			rig._mesh(rig.chest, Geo.rbox(Vector3(0.019, 0.117, 0.014)), plate.material_override, Vector3(side * 0.105, 0.014, -0.233), Vector3(0, 0, side * 0.18))
 	elif kind == "bloater":
-		var gut := Mat.solid(Color(0.6, 0.62, 0.34), 0.45)
-		var pus := Mat.emissive("bloater_pus", Color(0.75, 0.95, 0.2), 2.2)
+		var gut := SoldierRig._skin_surface(Mat.solid(Color(0.6, 0.62, 0.34), 0.45), true)
+		var pus := Mat.emissive("bloater_pus", Color(0.75, 0.95, 0.2), 1.42)
 		var belly := MeshInstance3D.new()
-		belly.mesh = Geo.sphere(0.27, false, 14)
+		belly.mesh = Body.loft("bloater", [
+			[0.242, 0.116, 0.116, 0.012], [0.188, 0.193, 0.18, 0.01],
+			[0.090, 0.24, 0.235, 0.004], [-0.038, 0.27, 0.27, 0.0],
+			[-0.111, 0.26, 0.263, -0.008, 0.016], [-0.174, 0.229, 0.238, -0.01],
+			[-0.224, 0.172, 0.19, -0.01, -0.018], [-0.259, 0.107, 0.105, -0.016],
+		], 20)
 		belly.material_override = gut
 		belly.position = Vector3(0, -0.02, -0.08)
 		belly.scale = Vector3(1.0, 1.05, 0.95)
 		rig.chest.add_child(belly)
 		for i in 6:
 			var boil := MeshInstance3D.new()
-			boil.mesh = Geo.sphere(0.045 + 0.015 * (i % 3), false, 8)
+			boil.mesh = Geo.sphere(0.035 + 0.012 * (i % 3), false, 12)
 			boil.material_override = pus
-			var a := float(i) * 1.05
-			boil.position = Vector3(sin(a) * 0.24, 0.12 * cos(a * 1.7), -0.08 - absf(cos(a)) * 0.2)
+			var a := -1.31 + float(i) * 0.53
+			boil.scale = Vector3(1.0, 1.24 if i % 2 else 0.83, 0.79)
+			boil.position = Vector3(sin(a) * 0.238, -0.048 + 0.105 * cos(a * 4.7), -0.08 - cos(a) * 0.232)
 			rig.chest.add_child(boil)
 	elif kind == "berserker":
 		for side in [-1.0, 1.0]:
 			var mark := MeshInstance3D.new()
-			mark.mesh = Geo.sphere(0.075, false, 8)
+			mark.mesh = Geo.sphere(0.075, false, 14)
+			mark.scale = Vector3(0.90, 1.28, 0.68)
+			mark.rotation.z = side * 0.62
 			mark.position = Vector3(side * 0.22, 0.2, -0.12)
 			mark.material_override = Mat.solid(Color(0.38, 0.07, 0.025))
 			rig.chest.add_child(mark)
@@ -708,10 +723,15 @@ func _build_type_details() -> void:
 		var plate_mat := Mat.painted_metal("boss_plate", Color(0.22, 0.2, 0.19))
 		for side in [-1.0, 1.0]:
 			var pad := MeshInstance3D.new()
-			pad.mesh = Geo.box(Vector3(0.22, 0.1, 0.3))
+			pad.mesh = Body.loft("boss_mantle", [
+				[0.069, 0.051, 0.080, 0.0], [0.051, 0.088, 0.124, 0.0],
+				[0.015, 0.106, 0.147, 0.0], [-0.024, 0.108, 0.146, 0.0],
+				[-0.035, 0.114, 0.153, 0.0], [-0.051, 0.114, 0.153, 0.0],
+				[-0.060, 0.103, 0.140, 0.0],
+			], 16, 0.66)
 			pad.material_override = plate_mat
 			pad.position = Vector3(side * 0.27, 0.27, 0.0)
-			pad.rotation.z = side * 0.35
+			pad.rotation.z = -side * 0.31
 			rig.chest.add_child(pad)
 		for i in 4:
 			var spike := MeshInstance3D.new()

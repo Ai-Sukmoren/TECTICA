@@ -203,7 +203,8 @@ func setup_player(yaw: float = 0.0, loadout = null, remote: bool = false, tag: S
 				specs.append(s)
 	outfit = outfit_id
 	setup_soldier(Palettes.outfit(outfit_id), specs, Layers.PLAYER, 0 if remote else Layers.WORLD | Layers.ENEMY, yaw)
-	use_character_model(Color.WHITE)
+	if outfit == "multicam":
+		use_character_model(Color.WHITE)
 	puppet = remote
 	display_name = tag
 	team = 0
@@ -223,7 +224,8 @@ func set_outfit(id: String) -> void:
 		return
 	outfit = id
 	rebuild_rig(Palettes.outfit(id))
-	use_character_model(Color.WHITE)
+	if outfit == "multicam":
+		use_character_model(Color.WHITE)
 	_build_rig_extras()
 
 
@@ -671,6 +673,9 @@ func _update_scope_visibility() -> void:
 		_torch.visible = not scoped   # the weapon light rides on the gun: hide it with the gun
 	for s in rig.shoulders:
 		s.visible = not scoped
+	if rig.model_skin != null:
+		for arm in rig.model_skin.fp_arms:
+			arm.visible = first_person and not scoped and rig.fp_arm_rig == null
 
 
 func apply_loadout(reuse: bool = false) -> void:
@@ -1965,7 +1970,10 @@ func _update_drag() -> void:
 		b.global_position = b.global_position.lerp(want, 0.35)
 		# a settled corpse's model stops updating (soldier_rig.gd): carry it with the body
 		brig.global_transform = b.global_transform.scaled_local(brig._render_scale)
-		rig.left_reach = brig.chest.global_position + Vector3(0, 0.12, 0)
+		# Aim at the near shoulder strap. The old centreline target put
+		# the hand inside the pack when the body settled face down.
+		var pack_up := maxf(0.0, brig.chest.global_basis.z.normalized().y)
+		rig.left_reach = brig.chest.global_position - right * 0.086 + Vector3.UP * (0.176 + 0.094 * pack_up)
 	else:
 		var want := global_position + fwd * 1.3
 		want.y = global_position.y

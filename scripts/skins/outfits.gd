@@ -139,6 +139,11 @@ static func palette(id: String) -> Dictionary:
 	elif carbon:
 		detail = M.carbon_fiber("outfit_carbon_plate", true, 22.0)
 	var extra := {}
+	if metal:
+		# Match the plate colour without giving the folding trousers a mirror finish.
+		extra["trousers"] = M.fabric("outfit_trousers_" + id, o.vest)
+	elif carbon:
+		extra["trousers"] = M.carbon_fiber("outfit_carbon_suit", false, 28.0)
 	if o.has("sleeves"):
 		extra["sleeves"] = String(o.sleeves)
 	if o.has("pads"):

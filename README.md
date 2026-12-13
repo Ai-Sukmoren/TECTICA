@@ -703,6 +703,7 @@ multi-computer multiplayer session still needs manual playtesting.
 
 ## Credits
 
+- Default tactical soldier body adapted to the game's animation rig from [Soldier Full Tactical Gear by DanlyVostok](https://sketchfab.com/3d-models/soldier-full-tactical-gear-lowpolygameready-850593a8c7114c188395ba1849a66eb9), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Characters: Quaternius — Ultimate Modular Characters / Universal Base Characters (CC0).
 - Gunshots: *The Free Firearm Sound Library*, Still North Media (CC0); reload foley: *Gun reload sounds*, Joaken (CC0).
   Both via OpenGameArt; details in `assets/audio/sfx/CREDITS.md`.

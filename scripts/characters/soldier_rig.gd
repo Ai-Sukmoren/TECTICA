@@ -76,11 +76,11 @@ const POSES := {
 }
 
 ## First-person weapon poses relative to the eye camera.
-## "sprint": high port across the body, muzzle up and to the left, stock down out of the view (rifle), or
-## tucked muzzle-up in front of the chest (pistol).
+## Sprint carry in eye space. Lead across the chest with the elbows. Excess roll
+## here turns the entire gripping chain inward even with a straight wrist.
 const FP_POSES := {
 	"rifle": {"hip": [Vector3(0.16, -0.2, -0.34), Vector3(0.04, 0.06, 0.04)], "aim": [Vector3(0.0, -0.15, -0.19), Vector3.ZERO],
-			"sprint": [Vector3(0.11, -0.22, -0.32), Vector3(0.35, 0.65, 0.8)]},
+			"sprint": [Vector3(0.115, -0.177, -0.375), Vector3(0.16, 0.54, 0.12)]},
 	# knife: low on the right, blade angled forward and in with its flat to the view (wrist inside FP_HANDS limits)
 	"knife": {"hip": [Vector3(0.2, -0.235, -0.34), Vector3(-0.45, 0.4, 0.36)], "aim": [Vector3(0.2, -0.235, -0.34), Vector3(-0.45, 0.4, 0.36)],
 			"sprint": [Vector3(0.19, -0.27, -0.28), Vector3(-0.45, 0.25, 0.1)]},
@@ -89,7 +89,13 @@ const FP_POSES := {
 	"karambit": {"hip": [Vector3(0.19, -0.2, -0.34), Vector3(0.8, 0.4, -0.4)], "aim": [Vector3(0.19, -0.2, -0.34), Vector3(0.8, 0.4, -0.4)],
 			"sprint": [Vector3(0.18, -0.21, -0.3), Vector3(0.75, 0.3, -0.4)]},
 	"pistol": {"hip": [Vector3(0.13, -0.15, -0.36), Vector3(0.03, 0.05, 0.0)], "aim": [Vector3(0.0, -0.077, -0.4), Vector3.ZERO],
-			"sprint": [Vector3(0.08, -0.19, -0.3), Vector3(0.5, 0.15, 0.3)]},
+			"sprint": [Vector3(0.085, -0.174, -0.365), Vector3(0.21, 0.18, 0.085)]},
+}
+## Eye-relative carry while standing at rest. Moving or firing brings the
+## weapon back to its existing hip pose before the sights rise into view.
+static var FP_REST := {   # static var: Basis.from_euler() is not a constant expression
+	"rifle": Transform3D(Basis.from_euler(Vector3(-0.24, 0.37, -0.10)), Vector3(0.17, -0.205, -0.38)),
+	"pistol": Transform3D(Basis.from_euler(Vector3(-0.10, 0.135, -0.035)), Vector3(0.085, -0.19, -0.412)),
 }
 ## First-person wrist comfort range the arm solve keeps each gripping hand in
 ## (degrees, glove space): [flexion min, max, deviation min, max] for [left, right].
@@ -108,7 +114,7 @@ const FP_VIEW_MARGIN := 3.0
 const FP_ARM_SETTLE := 18.0
 const FP_POLE_SETTLE := 30.0
 ## ...but never faster than this (rad/s) round the shoulder-hand line.
-const FP_POLE_SPEED := 12.0
+const FP_POLE_SPEED := 10.0
 ## How quickly (1/s) a first-person forearm's roll catches up with its hand's.
 const FP_ROLL_FOLLOW := 14.0
 ## ...turning no faster than the hand itself does, plus this (rad/s).
@@ -122,13 +128,13 @@ const FP_ARM_RADIUS := 0.06
 ## First-person gait motion on the gun: [side sway, footfall dip, roll, pitch]
 ## at a walk and at a full sprint.
 const FP_GAIT_WALK := [0.006, 0.007, 0.018, 0.012]
-const FP_GAIT_SPRINT := [0.022, 0.026, 0.06, 0.045]
+const FP_GAIT_SPRINT := [0.018, 0.019, 0.032, 0.034]
 ## First-person handling by weapon class. gait: how much the stride moves the gun;
 ## mass: how far it lags behind turns, starts, stops and landings and how slowly it
 ## settles; sprint: [position, euler] offset on the class's sprint carry.
 const FP_HANDLING := {
 	"pistol": {"gait": 0.75, "mass": 0.7, "sprint": [Vector3.ZERO, Vector3.ZERO]},
-	"smg": {"gait": 0.9, "mass": 0.85, "sprint": [Vector3(-0.005, 0.012, 0.015), Vector3(0.06, 0.0, -0.04)]},
+	"smg": {"gait": 0.9, "mass": 0.85, "sprint": [Vector3(-0.022, 0.005, -0.024), Vector3(-0.05, -0.065, 0.0)]},
 	"rifle": {"gait": 1.0, "mass": 1.0, "sprint": [Vector3.ZERO, Vector3.ZERO]},
 	"heavy": {"gait": 1.1, "mass": 1.35, "sprint": [Vector3(0.0, -0.012, 0.0), Vector3(-0.07, 0.03, 0.05)]},
 	"knife": {"gait": 0.85, "mass": 0.6, "sprint": [Vector3.ZERO, Vector3.ZERO]},
@@ -147,6 +153,8 @@ var _kick_dur := 0.56
 var air_amt := 0.0
 var lean_target := 0.0
 var fp_mode := false
+## Owned by MenuCamera for the local operator only, including outfit swaps.
+var title_idle := false
 ## Third-person sprint: carry the gun one-handed in the right hand and pump
 ## the free left arm with the stride.
 var one_hand_sprint := false
@@ -216,6 +224,18 @@ var turning := false
 var dead := false
 var locomotion_state := "IDLE"
 
+# Foot contact is visual only. Keep phase, step events and the owner's motion
+# independent of how far a particular pair of legs can reach.
+var _stance := 0.62
+var _stride := 0.0
+var _plant: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _plant_error: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _boot_yaw: Array[float] = [0.0, 0.0]
+var _step_leg := -1
+var _step_from := 0.0
+var _step_t := 0.0
+var _feet_ready := false
+
 var _prev_vel := Vector3.ZERO
 var _visual_velocity := Vector3.ZERO
 var _acc_smooth := Vector3.ZERO
@@ -225,6 +245,8 @@ var _time := float(get_instance_id() % 997) * 0.37
 
 # springs
 var _recoil_pos := 0.0
+var _rest_amount := 1.0
+var _since_shot := 1.0
 var _recoil_pos_v := 0.0
 var _recoil_rot := 0.0
 var _recoil_rot_v := 0.0
@@ -267,6 +289,7 @@ var head: Node3D
 ## Detachable helmet (null when the palette has no helmet or it was knocked off).
 var helmet_node: Node3D
 var thighs: Array = []
+var _knee_caps: Array[Node3D] = []
 var shins: Array = []
 var feet: Array = []
 var shoulders: Array = []
@@ -289,6 +312,15 @@ const USE_SUPPLIED_FP_ARMS := false
 var fp_arm_rig: FPSArmRig
 var _fp_arm_shadows := {}
 var _operator_hands: Array[MeshInstance3D] = []
+## The one-piece glove meshes, and (first person only) the jointed gloves that
+## replace them: [{"root", "joints"}] for [left, right].
+const GloveFingers = preload("res://scripts/characters/glove_fingers.gd")
+var _classic_gloves: Array[MeshInstance3D] = []
+var _fp_gloves := []
+var _arm_materials := {}
+var _finger_open := Vector2.ZERO
+var glove_release := Vector2.ZERO
+var _finger_trigger := 0.0
 
 
 # =====================================================================
@@ -300,7 +332,10 @@ func build(p: Dictionary) -> void:
 	var task_force := bool(p.get("task_force_kit", false))
 	var camo: Material = p.camo
 	var trousers: Material = p.get("trousers", p.vest)
-	var sleeve: Material = p.get("undershirt", p.skin if p.get("eyes", false) else camo)
+	var infected := bool(p.get("eyes", false))
+	var bare := _skin_surface(p.get("skin", p.face), infected)
+	var face: Material = p.face if p.get("mask", false) else _skin_surface(p.face, infected)
+	var sleeve: Material = p.get("undershirt", bare if infected else camo)
 	var gear: Material = p.gear
 	var detail: Material = p.detail
 
@@ -326,11 +361,8 @@ func build(p: Dictionary) -> void:
 		_mesh(shin, Body.joint(0.058), trousers, Vector3(0, 0.0, 0.004))   # knee: no gap when it bends
 		var foot := _node(shin, "Foot", Vector3(0, -SHIN, 0))
 		if not task_force:
-			_mesh(shin, ML.rbox(Vector3(0.115, 0.13, 0.06)), detail, Vector3(0, -0.035, -0.07))
-			_mesh(foot, ML.rbox(Vector3(0.115, 0.1, 0.28)), p.boots, Vector3(0, -0.035, -0.055))
-			_mesh(foot, ML.cylinder(0.074, 0.078, 0.15, 12), p.boots, Vector3(0, 0.04, 0))
-		if not task_force:
-			_mesh(foot, ML.rbox(Vector3(0.125, 0.025, 0.3)), M.solid(Color(0.05, 0.05, 0.05), 0.9), Vector3(0, -0.075, -0.055))
+			_mesh(foot, Body.boot(side, false), p.boots, Vector3.ZERO)
+			_mesh(foot, Body.boot(side, true), _rubber_mat(), Vector3.ZERO)
 		thighs.append(thigh)
 		shins.append(shin)
 		feet.append(foot)
@@ -356,22 +388,22 @@ func build(p: Dictionary) -> void:
 		_build_field_pack(p)
 
 	# --- neck & head ---
-	_mesh(chest, Body.neck(), p.face, Vector3.ZERO)
+	_mesh(chest, Body.neck(), face, Vector3.ZERO)
 	head = _node(chest, "Head", Vector3(0, 0.42, 0))
-	_mesh(head, Body.head(), p.face, Vector3.ZERO)
+	_mesh(head, Body.head(infected), face, Vector3.ZERO)
 	if task_force and p.get("mask", false):
 		TaskForceKit.head(self, p)
 	else:
-		_build_face(head, p)
+		_build_face(head, p, face, bare)
 		_build_headgear(head, p)
 
 	# --- arms ---
 	for side in [-1, 1]:
 		var sh := _node(chest, "Shoulder", Vector3(side * 0.2, 0.21, 0))
 		if task_force:
-			_mesh(sh, Body.upper_arm(UPPER_ARM - 0.09), sleeve, Vector3(0, -0.09, 0), Vector3.ZERO, Vector3(0.82, 1, 0.83))
+			_mesh(sh, Body.upper_arm(UPPER_ARM - 0.09, true), sleeve, Vector3(0, -0.09, 0), Vector3.ZERO, Vector3(0.82, 1, 0.83))
 		else:
-			_mesh(sh, Body.upper_arm(UPPER_ARM), sleeve, Vector3.ZERO)
+			_mesh(sh, Body.upper_arm(UPPER_ARM, infected), sleeve, Vector3.ZERO)
 			_mesh(sh, ML.rbox(Vector3(0.012, 0.07, 0.07)), gear, Vector3(side * 0.06, -0.09, 0))
 		var el := _node(sh, "Elbow", Vector3(0, -UPPER_ARM, 0))
 		# forearm: a sleeve that tapers to the wrist, bunched cloth at the elbow,
@@ -381,13 +413,10 @@ func build(p: Dictionary) -> void:
 			_mesh(el, Body.forearm(FOREARM, true), sleeve, Vector3.ZERO)
 		elif String(p.get("sleeves", "")) == "rolled":
 			# sleeve rolled to just below the elbow, bare forearm to the glove
-			_mesh(el, Body.forearm(FOREARM, true), p.skin, Vector3.ZERO)
-			_mesh(el, ML.cylinder(0.058, 0.06, 0.05, 14), camo, Vector3(0, -0.045, 0))
+			_mesh(el, Body.forearm(FOREARM, true), bare, Vector3.ZERO)
+			_mesh(el, Body.rolled_cuff(), camo, Vector3.ZERO)
 		else:
 			_mesh(el, Body.forearm(FOREARM), camo, Vector3.ZERO)
-			for k in 3:
-				_mesh(el, ML.cylinder(0.05 - k * 0.003, 0.053 - k * 0.003, 0.014, 14), camo, Vector3(0, -0.05 - k * 0.045, 0), Vector3(0.12 * (k - 1), 0, 0.1 * (1 - k)))
-			_mesh(el, ML.cylinder(0.043, 0.045, 0.03, 14), camo, Vector3(0, -0.252, 0))
 		var hand := _node(el, "Hand", Vector3(0, -FOREARM, 0))
 		if task_force:
 			_mesh(el, ML.cylinder(0.035, 0.031, 0.046, 14), p.gloves, Vector3(0, -FOREARM + 0.02, 0))
@@ -398,11 +427,13 @@ func build(p: Dictionary) -> void:
 			if p.get("eyes", false):
 				glove.set_blend_shape_value(0, 0.7)
 			_mesh(hand, OperatorHand.padding(side), p.face, Vector3.ZERO)
+		elif infected:
+			_mesh(el, Body.glove_cuff(-FOREARM), sleeve, Vector3.ZERO)
+			_mesh(hand, Body.reaching_hand(side), bare, Vector3.ZERO)
 		else:
 			_mesh(el, Body.glove_cuff(-FOREARM), p.gloves, Vector3.ZERO)
 			_mesh(el, Body.glove_strap(-FOREARM), detail, Vector3.ZERO)
-			_mesh(sh, ML.rbox(Vector3(0.085, 0.085, 0.05)), detail, Vector3(0, -UPPER_ARM - 0.01, -0.05))
-			_mesh(hand, Body.glove(side), p.gloves, Vector3.ZERO)
+			_classic_gloves.append(_mesh(hand, Body.glove(side), p.gloves, Vector3.ZERO))
 			_mesh(hand, Body.glove_trim(side), detail, Vector3.ZERO)
 		shoulders.append(sh)
 		elbows.append(el)
@@ -431,8 +462,8 @@ func _build_field_pack(p: Dictionary) -> void:
 	var gear: Material = p.gear
 	var detail: Material = p.detail
 	# plate carrier: front/back plates, cummerbund, shoulder straps
-	_mesh(chest, ML.rbox(Vector3(0.36, 0.34, 0.08)), vest, Vector3(0, 0.07, -0.125))
-	_mesh(chest, ML.rbox(Vector3(0.37, 0.36, 0.08)), vest, Vector3(0, 0.08, 0.125))
+	_mesh(chest, Body.carrier(), vest, Vector3(0, 0.07, -0.125))
+	_mesh(chest, Body.carrier(), vest, Vector3(0, 0.08, 0.125))
 	_mesh(chest, ML.rbox(Vector3(0.41, 0.14, 0.27)), vest, Vector3(0, -0.06, 0))
 	for side in [-1, 1]:
 		_mesh(chest, ML.rbox(Vector3(0.075, 0.035, 0.27)), vest, Vector3(side * 0.12, 0.255, 0))
@@ -447,7 +478,7 @@ func _build_field_pack(p: Dictionary) -> void:
 	_mesh(chest, ML.cylinder(0.005, 0.005, 0.36, 6), detail, Vector3(-0.215, 0.24, 0.1), Vector3(0.15, 0, 0.12))
 	_mesh(chest, ML.rbox(Vector3(0.07, 0.11, 0.08)), p.get("ifak", M.solid(Color(0.45, 0.08, 0.06), 0.8)), Vector3(0.205, -0.02, 0.07))
 	# assault backpack with bedroll and side pouches
-	_mesh(chest, ML.rbox(Vector3(0.31, 0.38, 0.17)), gear, Vector3(0, 0.1, 0.25))
+	_mesh(chest, Body.field_pack(), gear, Vector3(0, 0.1, 0.25))
 	_mesh(chest, ML.rbox(Vector3(0.24, 0.16, 0.04)), vest, Vector3(0, 0.03, 0.345))
 	_mesh(chest, ML.capsule(0.07, 0.36), p.get("bedroll", M.fabric("bedroll", Color(0.25, 0.27, 0.2))), Vector3(0, 0.33, 0.23), Vector3(0, 0, PI * 0.5))
 	for side in [-1, 1]:
@@ -455,7 +486,7 @@ func _build_field_pack(p: Dictionary) -> void:
 
 
 ## Second pass of gear detail shared by every soldier: webbing, pads, cuffs,
-## boot shaping and belt kit. Purely visual (no new joints).
+## boot shaping and belt kit. The cap pivots only affect the visible fabric.
 func _build_details(p: Dictionary) -> void:
 	var vest: Material = p.vest
 	var gear: Material = p.gear
@@ -473,20 +504,19 @@ func _build_details(p: Dictionary) -> void:
 	_mesh(chest, ML.rbox(Vector3(0.11, 0.022, 0.03)), strap, Vector3(0, 0.275, 0.135))
 	# shemagh / neck wrap: hides the neck seam and softens the silhouette
 	var wrap: Material = p.get("wrap", M.fabric("neck_wrap", Color(0.34, 0.33, 0.25), 7.0))
-	_mesh(chest, ML.cylinder(0.07, 0.092, 0.075, 14), wrap, Vector3(0, 0.305, 0.0))
-	_mesh(chest, ML.sphere(0.06, false, 10), wrap, Vector3(0.0, 0.285, -0.075), Vector3.ZERO, Vector3(1.5, 0.75, 0.7))
+	_mesh(chest, Body.neck_wrap(), wrap, Vector3.ZERO)
 	# arms: rounded elbow pads, on the point of the elbow (upper arm: the bend plane)
 	for i in 2:
-		_mesh(shoulders[i], ML.sphere(0.052, false, 10), pads, Vector3(0, -UPPER_ARM - 0.012, -0.05), Vector3.ZERO, Vector3(1.0, 1.25, 0.55))
+		_mesh(shoulders[i], Body.pad(), pads, Vector3(0, -UPPER_ARM, -0.048), Vector3.ZERO, Vector3(0.8, 0.82, 0.85))
 	# legs: knee caps, pocket flaps, boot collars and toe caps
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		_mesh(shins[i], ML.sphere(0.07, false, 10), pads, Vector3(0, -0.035, -0.062), Vector3.ZERO, Vector3(0.95, 1.2, 0.55))
-		_mesh(shins[i], ML.cylinder(0.078, 0.084, 0.07, 12), p.boots, Vector3(0, -SHIN + 0.075, 0))
+		var cap := _node(shins[i], "KneeCap", Vector3.ZERO)
+		_knee_caps.append(cap)
+		_mesh(cap, Body.pad(), pads, Vector3(0, -0.009, -0.065))
 		_mesh(thighs[i], ML.rbox(Vector3(0.022, 0.014, 0.125)), strap, Vector3(side * 0.112, -0.185, 0))
 		_mesh(thighs[i], ML.cylinder(0.094, 0.094, 0.02, 12), strap, Vector3(0, -0.11, 0))
-		_mesh(feet[i], ML.sphere(0.062, false, 10), p.boots, Vector3(0, -0.032, -0.165), Vector3.ZERO, Vector3(0.95, 0.78, 1.0))
-		_mesh(feet[i], ML.rbox(Vector3(0.09, 0.012, 0.07)), strap, Vector3(0, 0.02, -0.07))
+		_mesh(feet[i], ML.rbox(Vector3(0.063, 0.012, 0.076)), strap, Vector3(0, 0.019, -0.09), Vector3(-0.46, 0, 0))
 	# belt kit: dump pouch, knife, magazine pouch
 	_mesh(hips, ML.rbox(Vector3(0.1, 0.14, 0.075)), gear, Vector3(-0.1, -0.035, 0.155))
 	_mesh(hips, ML.rbox(Vector3(0.03, 0.17, 0.028)), detail, Vector3(0.195, -0.075, 0.02))
@@ -506,10 +536,10 @@ func _build_kit_detail(p: Dictionary) -> void:
 	var steel := _steel_mat()
 	var web := M.fabric("webbing_strap", Color(0.13, 0.13, 0.11), 9.0)
 	# plate bag: stitched edges round the front plate
-	_mesh(chest, ML.rbox(Vector3(0.34, 0.004, 0.004)), seam, Vector3(0, 0.226, -0.166))
-	_mesh(chest, ML.rbox(Vector3(0.34, 0.004, 0.004)), seam, Vector3(0, -0.086, -0.166))
+	_mesh(chest, ML.rbox(Vector3(0.275, 0.004, 0.004)), seam, Vector3(0, 0.226, -0.166))
+	_mesh(chest, ML.rbox(Vector3(0.301, 0.004, 0.004)), seam, Vector3(0, -0.086, -0.166))
 	for side in [-1, 1]:
-		_mesh(chest, ML.rbox(Vector3(0.004, 0.3, 0.004)), seam, Vector3(side * 0.168, 0.07, -0.166))
+		_mesh(chest, ML.rbox(Vector3(0.004, 0.265, 0.004)), seam, Vector3(side * 0.148, 0.055, -0.162))
 		# cummerbund closes with a side-release buckle, shoulder straps adjust at the chest
 		_mesh(chest, ML.rbox(Vector3(0.034, 0.026, 0.01)), buckle, Vector3(side * 0.16, -0.06, -0.14))
 		_mesh(chest, ML.rbox(Vector3(0.012, 0.03, 0.012)), buckle, Vector3(side * 0.181, -0.06, -0.14))
@@ -538,8 +568,8 @@ func _build_kit_detail(p: Dictionary) -> void:
 	for i in 2:
 		_mesh(shins[i], ML.cylinder(0.064, 0.064, 0.012, 12), web, Vector3(0, -0.095, 0.012), Vector3.ZERO, Vector3(1.0, 1.0, 1.12))
 		for k in 3:
-			_mesh(feet[i], ML.rbox(Vector3(0.07, 0.005, 0.006)), lace, Vector3(0, 0.026 - k * 0.006, -0.045 - k * 0.026), Vector3(0.25, 0, 0))
-		_mesh(feet[i], ML.rbox(Vector3(0.105, 0.05, 0.02)), _rubber_mat(), Vector3(0, -0.045, 0.085))
+			_mesh(feet[i], ML.rbox(Vector3(0.072, 0.005, 0.006)), lace, Vector3(0, 0.04 - k * 0.011, -0.066 - k * 0.021), Vector3(-0.46, 0.19 if k == 1 else -0.19, 0))
+		_mesh(feet[i], ML.rbox(Vector3(0.089, 0.045, 0.022)), _rubber_mat(), Vector3(0, -0.04, 0.061))
 		# sleeve pocket seam on the upper arm
 		var side := -1.0 if i == 0 else 1.0
 		_mesh(shoulders[i], ML.rbox(Vector3(0.004, 0.004, 0.07)), seam, Vector3(side * 0.067, -0.056, 0))
@@ -558,42 +588,38 @@ func _build_headgear(h: Node3D, p: Dictionary) -> void:
 			var hg := h
 			h = _node(hg, "Helmet", Vector3(0, HELMET_LIFT, 0))
 			helmet_node = h
-			_mesh(h, ML.sphere(0.145, true, 20), hm, Vector3(0, 0.015, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 1.12))
-			_mesh(h, ML.cylinder(0.147, 0.15, 0.04, 20), hm, Vector3(0, 0.0, 0.0), Vector3.ZERO, Vector3(1.0, 1.0, 1.12))
-			_mesh(h, ML.rbox(Vector3(0.055, 0.045, 0.03)), detail, Vector3(0, 0.08, -0.16))
-			for side in [-1, 1]:
-				_mesh(h, ML.rbox(Vector3(0.022, 0.03, 0.15)), detail, Vector3(side * 0.142, 0.03, 0))
-				_mesh(h, ML.cylinder(0.05, 0.05, 0.045, 12), detail, Vector3(side * 0.115, -0.02, 0.0), Vector3(0, 0, PI * 0.5))
-			_mesh(h, ML.rbox(Vector3(0.08, 0.05, 0.035)), detail, Vector3(0, 0.07, 0.16))
-			_mesh(h, ML.rbox(Vector3(0.2, 0.012, 0.012)), detail, Vector3(0, 0.1, -0.02))
-			# chin strap + cup, boom microphone, side velcro patches
+			_mesh(h, Body.helmet(), hm, Vector3.ZERO)
+			_mesh(h, Body.helmet(true), _rubber_mat(), Vector3.ZERO)
+			_mesh(h, ML.rbox(Vector3(0.055, 0.045, 0.03)), detail, Vector3(0, 0.040, -0.131))
 			var web := M.fabric("webbing_strap", Color(0.13, 0.13, 0.11), 9.0)
 			for side in [-1, 1]:
-				_mesh(h, ML.rbox(Vector3(0.01, 0.145, 0.018)), web, Vector3(side * 0.092, -0.08, -0.04), Vector3(-0.35, 0, 0))
-				_mesh(h, ML.rbox(Vector3(0.014, 0.022, 0.024)), _buckle_mat(), Vector3(side * 0.094, -0.11, -0.055), Vector3(-0.35, 0, 0))
-				_mesh(h, ML.rbox(Vector3(0.006, 0.04, 0.05)), M.solid(Color(0.25, 0.27, 0.2), 0.9), Vector3(side * 0.148, 0.075, 0.045))
-			_mesh(h, ML.rbox(Vector3(0.07, 0.018, 0.03)), web, Vector3(0, -0.148, -0.07))
-			_mesh(h, ML.cylinder(0.004, 0.004, 0.11, 6), detail, Vector3(-0.105, -0.085, -0.06), Vector3(1.25, 0, 0.25))
-			_mesh(h, ML.sphere(0.012, false, 8), detail, Vector3(-0.072, -0.088, -0.108))
-			# rubber edge trim on the rim and a bungee round the dome
-			_mesh(h, ML.cylinder(0.152, 0.154, 0.012, 24), _rubber_mat(), Vector3(0, -0.019, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.12))
-			_mesh(h, ML.cylinder(0.142, 0.142, 0.008, 24), web, Vector3(0, 0.048, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.12))
+				_mesh(h, ML.rbox(Vector3(0.022, 0.027, 0.114)), detail, Vector3(side * 0.112, 0.006, 0.0), Vector3(0.17, 0, 0))
+				_mesh(h, ML.cylinder(0.042, 0.043, 0.041, 16), detail, Vector3(side * 0.098, -0.040, 0.005), Vector3(0, 0, PI * 0.5))
+				_mesh(h, ML.rbox(Vector3(0.017, 0.042, 0.06)), web, Vector3(side * 0.103, 0.036, 0.025), Vector3(0.0, -side * 0.13, side * 0.19))
+				# The webbing runs from the ear cups to the jaw, then under the chin.
+				_mesh(h, ML.rbox(Vector3(0.010, 0.095, 0.018)), web, Vector3(side * 0.079, -0.088, -0.033), Vector3(0.56, 0, -side * 0.32))
+				_mesh(h, ML.rbox(Vector3(0.014, 0.021, 0.024)), _buckle_mat(), Vector3(side * 0.070, -0.112, -0.049), Vector3(0.56, 0, -side * 0.32))
+				_mesh(h, ML.rbox(Vector3(0.010, 0.053, 0.018)), web, Vector3(side * 0.048, -0.139, -0.066), Vector3(0.48, 0, -side * 0.88))
+			_mesh(h, ML.rbox(Vector3(0.075, 0.018, 0.03)), web, Vector3(0, -0.151, -0.071))
+			_rod(h, Vector3(-0.105, -0.058, -0.016), Vector3(-0.058, -0.102, -0.115), 0.004, detail)
+			_mesh(h, ML.sphere(0.012, false, 8), detail, Vector3(-0.058, -0.102, -0.115), Vector3.ZERO, Vector3(1.35, 0.8, 0.9))
 			if p.get("nvg", false):
 				# flip-up binocular night vision on the shroud
-				_mesh(h, ML.rbox(Vector3(0.03, 0.06, 0.03)), detail, Vector3(0, 0.115, -0.165))
+				_mesh(h, ML.rbox(Vector3(0.03, 0.06, 0.03)), detail, Vector3(0, 0.083, -0.142))
+				_mesh(h, ML.rbox(Vector3(0.068, 0.018, 0.021)), detail, Vector3(0, 0.111, -0.141))
 				for sx in [-1, 1]:
-					_mesh(h, ML.cylinder(0.021, 0.024, 0.085, 12), detail, Vector3(sx * 0.03, 0.175, -0.15), Vector3(0.5, 0, 0))
-					_mesh(h, ML.cylinder(0.019, 0.019, 0.006, 12), M.solid(Color(0.1, 0.25, 0.18), 0.1, 0.6), Vector3(sx * 0.03, 0.212, -0.129), Vector3(0.5, 0, 0))
+					_mesh(h, ML.cylinder(0.021, 0.024, 0.085, 12), detail, Vector3(sx * 0.03, 0.133, -0.13), Vector3(0.5, 0, 0))
+					_mesh(h, ML.cylinder(0.019, 0.019, 0.006, 12), M.solid(Color(0.1, 0.25, 0.18), 0.1, 0.6), Vector3(sx * 0.03, 0.170, -0.109), Vector3(0.5, 0, 0))
 			h = hg
 		"cap":
-			_mesh(h, ML.cylinder(0.105, 0.112, 0.08, 16), p.camo, Vector3(0, 0.07, 0))
-			_mesh(h, ML.rbox(Vector3(0.15, 0.012, 0.09)), p.camo, Vector3(0, 0.035, -0.135))
+			_mesh(h, Body.cap(), p.camo, Vector3.ZERO)
+			_mesh(h, Body.cap_bill(), p.camo, Vector3.ZERO)
 		"beanie":
-			_mesh(h, ML.sphere(0.113, true, 16), M.fabric("beanie", Color(0.12, 0.13, 0.1)), Vector3(0, 0.035, 0), Vector3.ZERO, Vector3(1, 1.0, 1.02))
-			_mesh(h, ML.cylinder(0.115, 0.115, 0.03, 16), M.fabric("beanie", Color(0.12, 0.13, 0.1)), Vector3(0, 0.045, 0), Vector3.ZERO, Vector3(1, 1.0, 1.02))   # folded cuff
+			_mesh(h, ML.sphere(0.099, true, 20), M.fabric("beanie", Color(0.12, 0.13, 0.1)), Vector3(0, 0.035, 0), Vector3.ZERO, Vector3(1, 1.12, 1.16))
+			_mesh(h, ML.cylinder(0.098, 0.102, 0.036, 20), M.fabric("beanie", Color(0.12, 0.13, 0.1)), Vector3(0, 0.045, 0), Vector3.ZERO, Vector3(1, 1.0, 1.14))   # folded cuff
 	if p.get("eyes", false):
 		for sx in [-1, 1]:
-			var eye := _mesh(h, ML.sphere(0.012, false, 6), M.emissive("zombie_eye", Color(1.0, 0.75, 0.2), 6.0), Vector3(sx * 0.034, 0.02, -0.093))
+			var eye := _mesh(h, ML.sphere(0.011, false, 10), M.emissive("zombie_eye", Color(1.0, 0.75, 0.2), 6.0), Vector3(sx * 0.033, EYE_Y, -0.089), Vector3(0, sx * 0.27, sx * 0.14), Vector3(1.05, 0.61, 0.48))
 			eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if p.get("task_force_kit", false) and p.get("mask", false):
 		return  # the split visor is part of the mask
@@ -612,18 +638,16 @@ func _build_headgear(h: Node3D, p: Dictionary) -> void:
 ## Ballistic goggles on the eye line: frame, lens, side vents and the strap
 ## running back round the head.
 func _goggles(h: Node3D, frame: Material, lens: Material) -> void:
-	# open frame (top, bottom, ends) round one wide lens
-	for y in [0.022, -0.022]:
-		_mesh(h, ML.rbox(Vector3(0.17, 0.013, 0.03)), frame, Vector3(0, EYE_Y + y, -0.1))
-	for sx in [-1, 1]:
-		_mesh(h, ML.rbox(Vector3(0.014, 0.056, 0.03)), frame, Vector3(sx * 0.079, EYE_Y, -0.1))
-	_mesh(h, ML.rbox(Vector3(0.15, 0.036, 0.004)), lens, Vector3(0, EYE_Y, -0.108))
-	_mesh(h, ML.rbox(Vector3(0.02, 0.016, 0.01)), frame, Vector3(0, EYE_Y - 0.022, -0.118))   # nose bridge
+	for strip in [-1, 0, 1]:
+		_mesh(h, Body.visor(strip), lens if strip == 0 else frame, Vector3(0, EYE_Y, -0.117))
 	var web := M.fabric("webbing_strap", Color(0.13, 0.13, 0.11), 9.0)
 	for sx in [-1, 1]:
-		_mesh(h, ML.rbox(Vector3(0.014, 0.03, 0.06)), frame, Vector3(sx * 0.088, EYE_Y, -0.072))
-		_mesh(h, ML.rbox(Vector3(0.006, 0.006, 0.03)), _rubber_mat(), Vector3(sx * 0.096, EYE_Y + 0.006, -0.072))   # vent
-		_mesh(h, ML.rbox(Vector3(0.008, 0.022, 0.12)), web, Vector3(sx * 0.094, EYE_Y + 0.004, 0.02))
+		_mesh(h, ML.rbox(Vector3(0.014, 0.054, 0.023)), frame, Vector3(sx * 0.078, EYE_Y + 0.004, -0.079), Vector3(0, sx * 0.56, 0))
+		_mesh(h, ML.rbox(Vector3(0.014, 0.027, 0.054)), frame, Vector3(sx * 0.088, EYE_Y, -0.058), Vector3(0, sx * 0.25, 0))
+		_mesh(h, ML.rbox(Vector3(0.005, 0.006, 0.026)), _rubber_mat(), Vector3(sx * 0.094, EYE_Y + 0.005, -0.061), Vector3(0, sx * 0.25, 0))
+		_mesh(h, ML.rbox(Vector3(0.008, 0.022, 0.092)), web, Vector3(sx * 0.088, EYE_Y + 0.004, 0.003), Vector3(-0.1, -sx * 0.19, 0))
+		_mesh(h, ML.rbox(Vector3(0.008, 0.022, 0.084)), web, Vector3(sx * 0.05, EYE_Y + 0.010, 0.076), Vector3(-0.1, -sx * 0.8, 0))
+	_mesh(h, ML.rbox(Vector3(0.056, 0.022, 0.006)), web, Vector3(0, EYE_Y + 0.014, 0.104))
 
 
 ## Wrap-around shooting glasses with clear lenses, so the eyes still read.
@@ -637,48 +661,83 @@ func _glasses(h: Node3D) -> void:
 	_mesh(h, ML.rbox(Vector3(0.016, 0.006, 0.006)), frame, Vector3(0, EYE_Y + 0.008, -0.112))
 
 
-## Face on the head joint: eyes in their sockets, lowered brows and a set mouth
-## (focused, the look of someone under fire), nose and ears. A balaclava
-## (p.mask) shows skin only round the eyes; bare faces can carry a beard.
-func _build_face(h: Node3D, p: Dictionary) -> void:
-	var face: Material = p.face
+## Skin textures stay local to the character. Keep the palette tint, and
+## share a softer pore normal and a larger mottling pattern across variants.
+static func _skin_surface(base: Material, infected: bool) -> Material:
+	if not base is StandardMaterial3D:
+		return base
+	return _shared("skin_%d_%s" % [base.get_instance_id(), str(infected)], func():
+		var m := base.duplicate() as StandardMaterial3D
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * (4.0 if infected else 7.0)
+		m.albedo_texture = _skin_detail(infected)
+		m.normal_enabled = true
+		m.normal_texture = M.normal_tex(0.28, 25, 1.6)
+		m.normal_scale = 0.20 if infected else 0.09
+		m.roughness = 0.72 if infected else 0.59
+		m.metallic_specular = 0.29
+		return m)
+
+
+static var _skin_textures := {}
+
+static func _skin_detail(infected: bool) -> Texture2D:
+	if not _skin_textures.has(infected):
+		var tones := [Color(0.93, 0.86, 0.81), Color(1, 0.97, 0.96), Color.WHITE]
+		if infected:
+			tones = [Color(0.43, 0.29, 0.29), Color(0.86, 0.81, 0.73), Color.WHITE]
+		_skin_textures[infected] = M.noise_texture(tones, [0.04, 0.47, 0.73], 0.034, 156)
+	return _skin_textures[infected]
+
+
+## The face stays on the original head joint. Eye sockets, eyelids and
+## the mouth line follow the skull contour in both front and profile views.
+func _build_face(h: Node3D, p: Dictionary, face: Material, skin: Material) -> void:
 	var masked := bool(p.get("mask", false))
-	var skin: Material = p.get("skin", face)
+	var infected := bool(p.get("eyes", false))
 	var hair := M.fabric("hair", Color(0.17, 0.125, 0.09), 24.0)
+	var oval := ML.sphere(0.5, false, 10)
 	_mesh(h, Body.nose(), face, Vector3(0, -0.02, -0.098))
 	for side in [-1, 1]:
-		_mesh(h, ML.rbox(Vector3(0.016, 0.048, 0.03)), face, Vector3(side * 0.088, -0.008, 0.008), Vector3(0, side * 0.2, 0))   # ears
-	if p.get("eyes", false):
-		return   # infected: glowing eyes come with the headgear pass
+		_mesh(h, oval, face, Vector3(side * 0.083, -0.013, 0.003), Vector3(-0.27, side * 0.25, -side * 0.14), Vector3(0.022, 0.054, 0.031))
 	if masked:
-		# the balaclava's eye opening
-		_mesh(h, ML.sphere(0.5, false, 16), skin, Vector3(0, EYE_Y, -0.018), Vector3.ZERO, Vector3(0.168, 0.036, 0.18))
-	var ez := -0.093 if masked else -0.089
-	var white := M.solid(Color(0.86, 0.84, 0.8), 0.35)
-	var iris := M.solid(Color(0.2, 0.13, 0.08), 0.15)
-	var pupil := M.solid(Color(0.02, 0.02, 0.02), 0.05)
+		# Keep the opening behind the eye surfaces and inside the cloth edge.
+		_mesh(h, ML.sphere(0.5, false, 16), skin, Vector3(0, EYE_Y, -0.014), Vector3.ZERO, Vector3(0.158, 0.038, 0.17))
+	var ez := -0.092 if masked else -0.088
+	var crease := M.solid(_color_of(face).darkened(0.58), 0.86)
+	var white := M.solid(Color(0.77, 0.74, 0.68), 0.39)
+	var iris := M.solid(Color(0.21, 0.15, 0.10), 0.29)
+	var pupil := M.solid(Color(0.02, 0.02, 0.02), 0.16)
 	for side in [-1, 1]:
 		var x: float = side * 0.033
-		_mesh(h, ML.sphere(0.0115, false, 10), white, Vector3(x, EYE_Y, ez), Vector3.ZERO, Vector3(1.0, 0.62, 0.7))
-		_mesh(h, ML.sphere(0.0066, false, 10), iris, Vector3(x - side * 0.0015, EYE_Y, ez - 0.0062), Vector3.ZERO, Vector3(1.0, 1.0, 0.45))
-		_mesh(h, ML.sphere(0.0028, false, 6), pupil, Vector3(x - side * 0.0015, EYE_Y, ez - 0.0092), Vector3.ZERO, Vector3(1.0, 1.0, 0.4))
-		# upper lid over the top of the eye, brow drawn down toward the nose
-		_mesh(h, ML.rbox(Vector3(0.028, 0.006, 0.012)), skin if masked else face, Vector3(x, EYE_Y + 0.0062, ez - 0.006), Vector3(0.3, 0, 0))
+		var tilt := Vector3(0.0, side * 0.28, side * 0.11)
+		var lid := skin if masked else face
+		if infected:
+			# Sunken sockets frame the existing luminous eye cue.
+			_mesh(h, oval, crease, Vector3(x, EYE_Y - 0.001, -0.085), tilt, Vector3(0.039, 0.026, 0.015))
+		else:
+			_mesh(h, oval, white, Vector3(x, EYE_Y, ez), tilt, Vector3(0.028, 0.012, 0.016))
+			_mesh(h, oval, iris, Vector3(x - side * 0.001, EYE_Y, ez - 0.006), Vector3.ZERO, Vector3(0.0115, 0.0115, 0.006))
+			_mesh(h, oval, pupil, Vector3(x - side * 0.001, EYE_Y, ez - 0.009), Vector3.ZERO, Vector3(0.005, 0.005, 0.002))
+		_mesh(h, oval, lid, Vector3(x, EYE_Y + 0.007, ez - 0.006), tilt, Vector3(0.036, 0.007, 0.010))
+		_mesh(h, oval, lid, Vector3(x, EYE_Y - 0.007, ez - 0.003), tilt, Vector3(0.031, 0.005, 0.008))
 		if not masked:
-			_mesh(h, ML.rbox(Vector3(0.032, 0.0055, 0.01)), hair, Vector3(x, EYE_Y + 0.018, -0.099), Vector3(0.2, 0, side * 0.1))
+			_mesh(h, oval, face if infected else hair, Vector3(x, EYE_Y + 0.016, -0.094), Vector3(0.17, side * 0.32, side * 0.16), Vector3(0.044, 0.010, 0.013))
+			_mesh(h, oval, crease, Vector3(side * 0.009, -0.040, -0.110), Vector3(0.2, 0, side * 0.22), Vector3(0.007, 0.004, 0.009))
 	if masked:
 		return
-	# short hair at the sides and back, under whatever is worn on top
-	_mesh(h, ML.sphere(0.5, true, 16), hair, Vector3(0, 0.02, 0.012), Vector3.ZERO, Vector3(0.186, 0.18, 0.214))
+	if not infected:
+		_mesh(h, ML.sphere(0.5, true, 16), hair, Vector3(0, 0.02, 0.012), Vector3.ZERO, Vector3(0.179, 0.18, 0.209))
 	var beard := bool(p.get("beard", false))
 	if beard:
 		_mesh(h, Body.beard(), hair, Vector3.ZERO)
-	var lip_z := -0.107 if beard else -0.099
-	var lip := M.solid(_color_of(skin).darkened(0.18).lerp(Color(0.5, 0.25, 0.22), 0.2), 0.55)
-	_mesh(h, ML.rbox(Vector3(0.032, 0.005, 0.008)), lip, Vector3(0, -0.066, lip_z))
-	_mesh(h, ML.rbox(Vector3(0.026, 0.0065, 0.008)), lip, Vector3(0, -0.073, lip_z + 0.002))
+	var lip_z := -0.107 if beard else -0.1
+	var lip := M.solid(_color_of(face).darkened(0.16).lerp(Color(0.48, 0.25, 0.22), 0.22), 0.61)
+	var gap := 0.012 if infected else 0.002
+	_mesh(h, oval, crease, Vector3(0, -0.067, lip_z - 0.001), Vector3.ZERO, Vector3(0.044, gap + 0.002, 0.008))
+	_mesh(h, oval, lip, Vector3(0, -0.070 - gap * 0.5, lip_z), Vector3.ZERO, Vector3(0.032, 0.007, 0.009))
 	for side in [-1, 1]:
-		_mesh(h, ML.rbox(Vector3(0.008, 0.005, 0.007)), lip, Vector3(side * 0.018, -0.069, lip_z + 0.002), Vector3(0, 0, side * 0.4))   # set corners
+		_mesh(h, oval, lip, Vector3(side * 0.010, -0.064 + gap * 0.5, lip_z), Vector3(0, side * 0.13, -side * 0.19), Vector3(0.023, 0.006, 0.008))
 
 
 ## Albedo colour of a palette material (white when it is not a plain one).
@@ -717,12 +776,12 @@ static func _seam_mat() -> Material:
 static func _lens_mat(tint: Color) -> Material:
 	return _shared("lens_%s" % tint.to_html(), func():
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(tint, 0.45)
+		m.albedo_color = Color(tint, 0.61)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.metallic = 0.6
-		m.roughness = 0.05
+		m.metallic = 0.18
+		m.roughness = 0.15
 		m.rim_enabled = true
-		m.rim = 0.4
+		m.rim = 0.16
 		return m)
 
 
@@ -777,6 +836,11 @@ func _mesh(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3,
 func use_model(path: String, tint: Color = Color.WHITE, hide_meshes: Array = []) -> bool:
 	var ps := load(path) as PackedScene
 	return ps != null and use_model_scene(ps, tint, hide_meshes)
+
+
+func use_tactical_model(tint := Color.WHITE) -> void:
+	if model_skin == null and ResourceLoader.exists(ModelSkin.TACTICAL_SOLDIER):
+		use_model(ModelSkin.TACTICAL_SOLDIER, tint)
 
 
 ## As use_model(), from a scene already in memory.
@@ -1122,7 +1186,67 @@ func _apply_model_visibility() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Hides the head from the eye camera while keeping its shadow.
+## First person swaps the one-piece gloves for jointed ones whose fingers close
+## round each weapon (glove_fingers.gd). Built once, only for the local player,
+## and only shown while first person draws the rig's own arms (a character model
+## with its own first-person arms keeps those).
+func _set_fp_fingers(on: bool) -> void:
+	var rig_arms := model_skin == null or model_skin.fp_arms.is_empty()
+	if on and rig_arms and _fp_gloves.is_empty() and not zombie and _classic_gloves.size() == 2:
+		for i in 2:
+			_fp_gloves.append(GloveFingers.build(hands[i], -1.0 if i == 0 else 1.0, palette.gloves))
+	var show := on and rig_arms
+	if show and _arm_materials.is_empty():
+		# Keep the world materials intact. The shadow-only body occupies
+		# the same space as the sleeves and otherwise stipples their cuffs.
+		var copies := {}
+		for sh in shoulders:
+			for part in sh.find_children("*", "MeshInstance3D", true, false):
+				var mi := part as MeshInstance3D
+				var src := mi.material_override as BaseMaterial3D
+				if src == null or _is_gear(mi): continue
+				if not copies.has(src):
+					var view := src.duplicate() as BaseMaterial3D
+					view.disable_receive_shadows = true
+					copies[src] = view
+				_arm_materials[mi] = [src, copies[src]]
+	for mi in _arm_materials:
+		if is_instance_valid(mi):
+			mi.material_override = _arm_materials[mi][1 if show else 0]
+	for i in _fp_gloves.size():
+		(_fp_gloves[i].root as Node3D).visible = show
+		if show:
+			_classic_gloves[i].visible = false
+		elif model_skin == null:
+			_classic_gloves[i].visible = true   # with a model, _apply_model_visibility() owns it
+
+
+func _fp_fingers_shown() -> bool:
+	return fp_mode and not _fp_gloves.is_empty() and (_fp_gloves[0].root as Node3D).visible
+
+
+## The grip markers sit inside the grip; the jointed glove's palm moves to the hold where it rests
+## on the weapon and the fingers wrap it best (measured per weapon, glove_finger_fit.gd).
+func _palm_on_surface(xf: Transform3D, i: int) -> Transform3D:
+	var shift: Array = GloveFingers.fit_for(weapon).get("shift", [])
+	if shift.size() == 2:
+		var v: Array = shift[i]
+		xf.origin += xf.basis.orthonormalized() * Vector3(v[0], v[1], v[2])
+	return xf
+
+
+func _pose_fp_fingers(release: float, throwing: float, delta: float) -> void:
+	var fit: Dictionary = GloveFingers.fit_for(weapon)
+	var k := 1.0 - exp(-14.0 * delta)
+	# a hand that leaves the gun (plant, free arm, magazine in hand) relaxes instead of gripping it
+	_finger_open = _finger_open.lerp(Vector2(maxf(weapon.hand_open.x, release), maxf(weapon.hand_open.y, throwing)), k)
+	# the firing index goes onto the trigger while aiming and for a moment after each shot
+	var on_trigger := maxf(aim_amt, 1.0 - smoothstep(0.3, 0.7, _since_shot))
+	_finger_trigger = lerpf(_finger_trigger, on_trigger, 1.0 - exp(-20.0 * delta))
+	GloveFingers.apply(_fp_gloves[0].joints, fit.get("l", []), _finger_open.x, 0.0, [])
+	GloveFingers.apply(_fp_gloves[1].joints, fit.get("r", []), _finger_open.y, _finger_trigger, fit.get("trigger", []))
+
+
 func set_first_person(on: bool) -> void:
 	fp_mode = on
 	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -1140,6 +1264,7 @@ func set_first_person(on: bool) -> void:
 			if n is MeshInstance3D and n.has_meta("fp_shadow_only"):
 				(n as MeshInstance3D).cast_shadow = mode
 	_apply_model_visibility()
+	_set_fp_fingers(on)
 	# Only the local first-person operator allocates the supplied skinned arms.
 	if on and USE_SUPPLIED_FP_ARMS and not zombie and fp_arm_rig == null and ResourceLoader.exists(FPSArmRig.ASSET):
 		var arms := FPSArmRig.new()
@@ -1248,6 +1373,9 @@ func drop_helmet(dir: Vector3) -> void:
 	if helmet_node == null or not is_inside_tree():
 		return
 	var hn := helmet_node
+	if model_skin != null:
+		for mesh in model_skin.helmet_meshes:
+			mesh.hide()
 	helmet_node = null
 	var xf := hn.global_transform
 	var body := RigidBody3D.new()
@@ -1281,6 +1409,7 @@ func drop_helmet(dir: Vector3) -> void:
 func snap_yaw(yaw: float) -> void:
 	aim_yaw = yaw
 	lower_yaw = yaw
+	_feet_ready = false
 
 
 func set_weapon(active: Weapon, others: Array) -> void:
@@ -1355,6 +1484,7 @@ func _recoil_feel() -> Dictionary:
 
 func add_recoil(strength: float) -> void:
 	cancel_inspect()
+	_since_shot = 0.0
 	var f := _recoil_feel()
 	_recoil_pos_v += strength * 1.2 * float(f.push)
 	_recoil_rot_v += strength * 9.0 * float(f.climb)
@@ -1674,11 +1804,10 @@ func _update_state(delta: float) -> void:
 		turning = false
 		var move_yaw := atan2(-hv.x, -hv.z)
 		var rel := wrapf(move_yaw - aim_yaw, -PI, PI)
-		var target_rel: float
-		if absf(rel) <= deg_to_rad(105.0):
-			target_rel = clampf(rel, -0.95, 0.95)
-		else:
-			target_rel = clampf(wrapf(rel - PI, -PI, PI), -0.95, 0.95)
+		# Ease through the strafe/backpedal boundary instead of switching
+		# pelvis targets by over a right angle as input crosses the diagonal.
+		var back := smoothstep(deg_to_rad(90.0), deg_to_rad(120.0), absf(rel))
+		var target_rel := lerpf(clampf(rel, -0.95, 0.95), clampf(wrapf(rel - PI, -PI, PI), -0.95, 0.95), back)
 		lower_yaw = lerp_angle(lower_yaw, aim_yaw + target_rel, 1.0 - exp(-9.0 * delta))
 	else:
 		if absf(wrapf(aim_yaw - lower_yaw, -PI, PI)) > deg_to_rad(50.0):
@@ -1745,7 +1874,15 @@ func _update_body(delta: float) -> void:
 	var run := _run_factor()
 	var lb := Basis(Vector3.UP, lower_yaw)
 	var ab := Basis(Vector3.UP, aim_yaw)
-	var stance := lerpf(0.62, 0.4, run)
+	# Shorten ground contact at speed instead of clamping a long stride
+	# halfway through its travel. Distances here are in the rig's own units.
+	# Starting reach limits: decrease if the stride test reports ankle lift
+	# during support. Side steps need room for the passing knee.
+	var lateral := absf(local_move.x) / maxf(0.01, speed)
+	var cc := model_skin != null and model_skin.tactical_soldier
+	var reach := minf(lerpf(0.34 if cc else 0.37, 0.41, run), 0.085 + 0.095 / maxf(0.01, lateral))
+	_stride = speed / (maxf(0.5, cadence) * maxf(0.01, scale.x))
+	_stance = minf(lerpf(0.62, 0.4, run), 2.0 * reach / maxf(_stride, 0.01))
 	var steady := 1.0 - 0.75 * aim_amt
 
 	# vault timeline weights
@@ -1769,7 +1906,8 @@ func _update_body(delta: float) -> void:
 
 	# hips: walking rises at mid-stance, running compresses at mid-stance
 	var bob_amp := lerpf(0.022, 0.06, run) * m
-	var bob := cos(2.0 * (phase - PI * stance)) * lerpf(1.0, -1.0, run)
+	var support := -cos(phase - PI * _stance)  # left foot lands at phase 0
+	var bob := (2.0 * support * support - 1.0) * lerpf(1.0, -1.0, run)
 	var stand_height := HIP_STAND
 	if not _operator_hands.is_empty():
 		stand_height += 0.038 * (1.0 - m) * (1.0 - aim_amt) * (1.0 - v_any)
@@ -1781,10 +1919,15 @@ func _update_body(delta: float) -> void:
 	hip_h = lerpf(hip_h, 0.42, slide_amt)
 	if zombie_kind == "crawler":
 		hip_h -= 0.15
-	var sway := sin(phase) * lerpf(0.028, 0.012, run) * m
-	var gait_yaw := sin(phase) * 0.12 * m * (1.0 - v_any) * steady
+	# Transfer mass to the bearing leg. Lead with that hip and counterturn
+	# the shoulder girdle, settling the upper body while sighted or vaulting.
+	var weight := m * (1.0 - v_any) * (1.0 - air_amt)
+	var rest_shift := 0.0 if fp_mode else sin(_time * 0.71) * (1.0 - m) * (1.0 - aim_amt) * (1.0 - slide_amt)
+	var sway := support * lerpf(0.031, 0.014, run) * weight + rest_shift * 0.012
+	var gait_yaw := cos(phase) * 0.11 * weight * steady * local_move.y / maxf(0.1, speed)
+	var pelvis_roll := support * 0.045 * weight - lean_amt * 0.08 + rest_shift * 0.014
 	hips.position = lb * Vector3(sway, 0, 0) + ab * Vector3(lean_amt * 0.2, 0, 0) + Vector3(0, hip_h, 0)
-	hips.basis = lb * Basis(Vector3.BACK, sin(phase) * 0.045 * m - lean_amt * 0.08) * Basis(Vector3.UP, gait_yaw)
+	hips.basis = lb * Basis(Vector3.BACK, pelvis_roll) * Basis(Vector3.UP, gait_yaw)
 
 	# lean from velocity, acceleration (accelerate / sudden stop), crouch, sprint
 	var la := lb.inverse() * _acc_smooth
@@ -1821,9 +1964,10 @@ func _update_body(delta: float) -> void:
 	var elev := 0.0 if fp_mode else clampf(tp_aim_pitch, -1.0, 1.0)
 	spine.basis = Basis(aim_fwd_axis, -lean_amt * 0.36) * Basis.from_euler(Vector3(pitch * 0.5 + elev * 0.4, 0, roll * 0.5)) \
 			* Basis(Vector3.UP, twist * 0.45)
+	var counter := 0.0 if fp_mode else -gait_yaw * 0.48 * (1.0 - aim_amt) - rest_shift * 0.025
 	chest.basis = Basis(Vector3.BACK, -lean_amt * 0.24) \
-			* Basis.from_euler(Vector3(pitch * 0.5 + elev * 0.6 + breath * steady, 0, roll * 0.5 - sin(phase) * 0.03 * m * steady)) \
-			* Basis(Vector3.UP, twist * 0.55 - gait_yaw)
+			* Basis.from_euler(Vector3(pitch * 0.5 + elev * 0.6 + breath * steady, 0, roll * 0.5 - support * 0.03 * weight * steady)) \
+			* Basis(Vector3.UP, twist * 0.55 - gait_yaw + counter)
 	chest.position.y = 0.22 + breath * 0.15
 	# the eyes lead a turn (the gun lags it) and wander a little when standing easy
 	var look := 0.0 if fp_mode else clampf(-_sway_yaw * 0.9, -0.3, 0.3) + (sin(_time * 0.43) + 0.5 * sin(_time * 1.07 + 1.3)) * 0.07 * (1.0 - m) * (1.0 - aim_amt)
@@ -1857,7 +2001,10 @@ func _fp_poses(kind: String) -> Dictionary:
 
 func _weapon_pose(kind: String, pose_name: String) -> Transform3D:
 	if not fp_mode:
-		return _pose(kind, pose_name)
+		var pose := _pose(kind, pose_name)
+		if pose_name == "aim" and kind != "knife" and model_skin != null and model_skin.tactical_soldier:
+			pose.origin = chest.to_local(head.to_global(ModelSkin.TACTICAL_EYE)) + pose.basis * weapon.ads_offset
+		return pose
 	var fp: Dictionary = _fp_poses(kind)
 	var hip := Transform3D(Basis.from_euler(fp.hip[1]), fp.hip[0])
 	return hip * _pose(kind, "ready").affine_inverse() * _pose(kind, pose_name)
@@ -2067,10 +2214,19 @@ func _update_weapon_pose(delta: float) -> void:
 	_recoil_yaw += _recoil_yaw_v * delta
 
 	var kind := "knife" if weapon.is_melee() else ("pistol" if weapon.is_pistol() else "rifle")
+	_since_shot = minf(_since_shot + delta, 1.0)
 	var xf := _weapon_pose(kind, "ready").interpolate_with(_weapon_pose(kind, "aim"), aim_amt)
+	if title_idle and not fp_mode and kind == "rifle":
+		# Relaxed diagonal across the vest. Both palms still follow the
+		# individual model's contacts through the breathing cycle.
+		xf = Transform3D(Basis.from_euler(Vector3(-0.69, 1.56, 0.025)), Vector3(0.082, -0.028, -0.241))
 	if fp_mode:
 		var fp: Dictionary = _fp_poses(kind)
 		var hip := Transform3D(Basis.from_euler(fp.hip[1]), fp.hip[0])
+		if FP_REST.has(kind):
+			var resting := (1.0 - move_blend) * smoothstep(0.4, 0.85, _since_shot)
+			_rest_amount = move_toward(_rest_amount, resting, delta * (12.0 if resting < _rest_amount else 4.0))
+			hip = hip.interpolate_with(FP_REST[kind], _rest_amount)
 		var ads := Transform3D(Basis.from_euler(fp.aim[1]), fp.aim[0]) if kind == "knife" else Transform3D(Basis.IDENTITY, weapon.ads_offset)
 		xf = hip.interpolate_with(ads, aim_amt)
 	if inspect_t >= 0.0:
@@ -2236,7 +2392,7 @@ func _fp_gait(xf: Transform3D) -> Transform3D:
 	for i in 4:
 		g.append(lerpf(float(FP_GAIT_WALK[i]), float(FP_GAIT_SPRINT[i]), sprint_amt) * w)
 	var side := sin(phase)                    # one sway per stride
-	var dip := absf(sin(phase))               # down on each footfall
+	var dip := 0.5 - 0.5 * cos(phase * 2.0)  # zero velocity at both ends of each dip
 	var lag := sin(phase * 2.0 - 0.6)         # the gun trails the body a little
 	var rock := sin(phase - 0.35)             # the carried gun rocks with the shoulders, a beat behind
 	xf.origin += Vector3(side * g[0], -dip * g[1] + lag * g[1] * 0.25, cos(phase * 2.0) * g[1] * 0.3 * sprint_amt)
@@ -2309,21 +2465,91 @@ func _fp_inertia(xf: Transform3D, delta: float) -> Transform3D:
 	return Transform3D(off.basis, xf.origin + off.origin) * Transform3D(xf.basis, Vector3.ZERO)
 
 
+## Turn in place on alternate feet. Finish the last step even if the
+## lower body already faces the requested direction.
+func _turn_feet(delta: float, idle: bool) -> void:
+	if not _feet_ready or not idle:
+		_step_leg = -1
+		_boot_yaw.fill(lower_yaw)
+		if not _feet_ready:
+			_plant.fill(Vector3.INF)
+			_plant_error.fill(Vector3.ZERO)
+			_feet_ready = true
+		return
+	if _step_leg < 0:
+		var left := angle_difference(_boot_yaw[0], lower_yaw)
+		var right := angle_difference(_boot_yaw[1], lower_yaw)
+		if maxf(absf(left), absf(right)) < 0.05:
+			return
+		if is_equal_approx(left, right):
+			_step_leg = 0 if left > 0.0 else 1
+		else:
+			_step_leg = 0 if absf(left) > absf(right) else 1
+		_step_from = _boot_yaw[_step_leg]
+		_step_t = 0.0
+	# Starting pivot duration: lengthen if the test catches a boot jump.
+	_step_t = minf(1.0, _step_t + delta / 0.14)
+	_boot_yaw[_step_leg] = lerp_angle(_step_from, lower_yaw, smoothstep(0.0, 1.0, _step_t))
+	if _step_t >= 1.0:
+		_step_leg = -1
+
+
+## Correct the difference between nominal stride and interpolated body
+## displacement. Bound the correction during hard reversals or snapshot
+## corrections. Lift, airborne actions and teleports release the contact.
+func _contact(i: int, at: Vector3, support: bool, delta: float) -> Vector3:
+	if support:
+		if not _plant[i].is_finite() or _plant[i].distance_squared_to(at) > 0.25:
+			_plant[i] = at
+		var offset := _plant[i] - at
+		offset.y = 0.0
+		_plant_error[i] = offset.limit_length(0.09)
+	else:
+		_plant[i] = Vector3.INF
+		_plant_error[i] *= exp(-22.0 * delta)
+	return at + _plant_error[i]
+
+
+## Solve in pivot space. Writing unscaled world rotations to the thigh and
+## shin shortened taller bodies' legs, leaving their boots above the ground.
+func _pose_leg(i: int, at: Vector3, pole: Vector3, boot: Basis) -> void:
+	var thigh: Node3D = thighs[i]
+	var hip := hips.transform * thigh.position
+	var leg := (at - hip).limit_length(THIGH + SHIN - 0.001)
+	var knee := _ik_joint(hip, hip + leg, THIGH, SHIN, pole) - hip
+	var bend := _pole_dir(leg.normalized(), pole)
+	var upper := _basis_from_down(knee, bend)
+	var lower := _basis_from_down(leg - knee, bend)
+	thigh.basis = hips.basis.transposed() * upper
+	shins[i].basis = upper.transposed() * lower
+	if i < _knee_caps.size() and model_skin == null:
+		# A pad straddles the bend. Parenting it rigidly to the shin
+		# turns its face towards the ground as the heel comes up.
+		_knee_caps[i].basis = Basis.IDENTITY.slerp((upper.transposed() * lower).transposed(), 0.5)
+	feet[i].basis = lower.transposed() * boot
+
+
 func _update_legs(delta: float) -> void:
 	air_amt = lerpf(air_amt, air_target, 1.0 - exp(-12.0 * delta))
 	var m := move_blend * (1.0 - slide_amt) * (1.0 - air_amt)
 	var run := _run_factor()
-	var stance := lerpf(0.62, 0.4, run)
-	# stride amplitude chosen so the planted foot moves at ground speed (no sliding)
-	var amp := clampf(speed * stance / (2.0 * maxf(cadence, 0.5)), 0.0, 0.5)
+	var amp := 0.5 * _stride * _stance
 	var dir := local_move.normalized() if local_move.length() > 0.05 else Vector2.ZERO
-	var lift_h := lerpf(0.11, 0.26, run) * m
-	if turning:
-		lift_h = maxf(lift_h, 0.08)
-		amp = maxf(amp, 0.04)
+	var lift_h := lerpf(0.10, 0.26, run) * m * (1.0 - 0.38 * crouch_amt)
 	var v_tuck := _vw(0.1, 0.36, 0.62, 0.9)
 	var lb := Basis(Vector3.UP, lower_yaw)
 	var gx := pivot.global_transform
+	var inv := gx.affine_inverse()
+	var grounded := vault_t < 0.0 and kick_t < 0.0 and death_t < 0.0 and maxf(air_amt, slide_amt) < 0.04
+	var idle := grounded and speed < 0.1 and m < 0.08
+	# Pivot levers measured at the load-bearing tread, inside the rounded
+	# silhouette. The imported heel curves up sooner than the field boot.
+	var tread := Vector2(-0.174, 0.068)
+	if model_skin != null and model_skin.tactical_soldier:
+		tread = Vector2(-0.157, 0.026)
+	elif not _operator_hands.is_empty():
+		tread = Vector2(-0.162, 0.062)
+	_turn_feet(delta, idle)
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		var u := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0)
@@ -2333,17 +2559,21 @@ func _update_legs(delta: float) -> void:
 		var along := 0.0
 		var lift := 0.0
 		var toe := 0.0
-		if u < stance:
-			var s := u / stance
+		if u < _stance:
+			var s := u / _stance
 			along = lerpf(amp, -amp, s)
-			toe = -0.3 * smoothstep(0.7, 1.0, s)  # heel-off before push
+			toe = 0.14 * (1.0 - smoothstep(0.0, 0.16, s)) - 0.3 * smoothstep(0.75, 1.0, s)
 		else:
-			var s := (u - stance) / (1.0 - stance)
-			along = lerpf(-amp, amp, s * s * (3.0 - 2.0 * s))
-			lift = sin(PI * pow(s, 0.8)) * lift_h
-			toe = 0.28 * sin(PI * s)
+			var s := (u - _stance) / (1.0 - _stance)
+			along = lerpf(-amp, amp, smoothstep(0.0, 1.0, s))
+			# Match the stance velocity at both ends of recovery and keep
+			# the boot angle continuous through toe-off and heel strike.
+			var edge := s * (1.0 - s)
+			along -= _stride * (1.0 - _stance) * edge * (1.0 - 2.0 * s) * exp(-20.0 * edge)
+			lift = sin(PI * s) * (1.0 + 0.2 * cos(PI * s)) * lift_h
+			toe = lerpf(-0.3, 0.14, smoothstep(0.12, 0.78, s))
 		var off := dir * along * m
-		var width := HIP_HALF + 0.02 + 0.04 * crouch_amt
+		var width := HIP_HALF + 0.02 + 0.04 * crouch_amt + 0.085 * absf(dir.x) * m
 		if not _operator_hands.is_empty():
 			width += 0.044 * (1.0 - m) * (1.0 - slide_amt)
 		var local := Vector3(side * width + off.x, ANKLE_H + lift, off.y)
@@ -2368,13 +2598,17 @@ func _update_legs(delta: float) -> void:
 		# slide: lead (left) leg extended along the floor, trailing leg folded under
 		var slide_pose := Vector3(-0.07, ANKLE_H, -0.68) if i == 0 else Vector3(0.17, ANKLE_H + 0.03, 0.12)
 		local = local.lerp(slide_pose, slide_amt)
-		var target := gx * (lb * local)
-		var pole := gx.basis * (lb * Vector3(side * 0.15 + 0.6 * v_tuck, 0.0, -1.0)).normalized()
-		_solve_ik(thighs[i], shins[i], THIGH, SHIN, target, pole)
-		var foot: Node3D = feet[i]
-		var foot_pitch := toe * m
-		foot_pitch += 0.9 * _kick_ext() * _kick_w()   # both soles lead into the target
-		foot.global_transform = Transform3D(gx.basis * lb * Basis(Vector3.RIGHT, foot_pitch), foot.global_position)
+		var heading := Basis(Vector3.UP, _boot_yaw[i]) if idle else lb
+		if _step_leg == i:
+			local.y += sin(PI * _step_t) * 0.048
+		var target := inv * _contact(i, gx * (heading * local), grounded and not idle and u < _stance, delta)
+		var pitch := -dir.y * toe * m * (1.0 - v_tuck) * (1.0 - kw)
+		# Pivot around the contacting end of the sole instead of burying it.
+		var sole := Vector3(0.0, -ANKLE_H, tread.x if pitch < 0.0 else tread.y)
+		target += heading * (sole - Basis(Vector3.RIGHT, pitch) * sole)
+		pitch += 0.9 * _kick_ext() * kw
+		var pole := lb * Vector3(side * 0.15 + 0.6 * v_tuck, 0.0, -1.0)
+		_pose_leg(i, target, pole, heading * Basis(Vector3.RIGHT, pitch))
 
 
 func _update_arms(delta: float) -> void:
@@ -2397,17 +2631,33 @@ func _update_arms(delta: float) -> void:
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
 		if fp_mode:
-			shoulders[i].global_position = fp_eye * Vector3(side * 0.18, -0.22, 0.1)
+			# Shoulder girdle leads the carried hands, alternating forward reach
+			# and compression under load. Keep all motion below the eye transform.
+			var stride := move_blend * (1.0 - slide_amt) * (1.0 - air_amt) * (1.0 - aim_amt)
+			var turn := side * sin(phase + 0.22) * stride
+			var sink := (1.0 - cos(2.0 * phase + 0.18)) * stride
+			var anchor := Vector3(side * 0.18, -0.22, 0.1)
+			anchor += Vector3(0.008 * side * turn, -0.005 * sink, 0.019 * turn - 0.021 * sprint_amt)
+			if i == 1:
+				anchor += Vector3(-0.012, 0.028, 0.048) * aim_amt
+			shoulders[i].global_position = fp_eye * anchor
 		else:
 			shoulders[i].position = Vector3(side * 0.2, 0.21, 0)
+			if title_idle:
+				shoulders[i].position += Vector3(0, -0.014 if i == 1 else -0.024, -0.016)
 	if fp_mode:
 		cb = fp_eye.basis
 	var holds := hold_markers()
 	var grip: Node3D = holds[1]
 	var support: Node3D = holds[0]
 	var r_xf: Transform3D = grip.global_transform
+	var fitted_skin := model_skin != null and model_skin.tactical_soldier and not weapon.is_melee() and not (fp_mode and fp_arm_rig != null)
+	if fitted_skin:
+		r_xf = model_skin.tactical_hold(weapon, 1)
 	if fp_mode and fp_arm_rig != null:
 		r_xf = fp_arm_rig.grip_transform(weapon, 1, r_xf)
+	elif _fp_fingers_shown():
+		r_xf = _palm_on_surface(r_xf, 1)
 	if _twirl != 0.0 and weapon.twirl != null:
 		# the hand does not go round with the gun: it stays where the grip would
 		# be without the spin, finger through the guard
@@ -2447,8 +2697,12 @@ func _update_arms(delta: float) -> void:
 		r_xf.origin = r_xf.origin.lerp(_vault_plant + right * CLIMB_HAND_SPAN + Vector3.UP * 0.05, climb_w)
 		r_xf.basis = r_xf.basis.orthonormalized().slerp(palm_r, climb_w)
 	var l_xf: Transform3D = support.global_transform
+	if fitted_skin:
+		l_xf = model_skin.tactical_hold(weapon, 0)
 	if fp_mode and fp_arm_rig != null:
 		l_xf = fp_arm_rig.grip_transform(weapon, 0, l_xf)
+	elif _fp_fingers_shown():
+		l_xf = _palm_on_surface(l_xf, 0)
 	var l_pos := l_xf.origin
 	var l_basis := l_xf.basis
 	if cycle_t >= 0.0 and weapon.roll != null:
@@ -2483,15 +2737,19 @@ func _update_arms(delta: float) -> void:
 		free_want = 1.0   # kicking, a knife in one hand, or the hand holding something: the left arm is free
 	_free_arm = lerpf(_free_arm, free_want, 1.0 - exp(-14.0 * delta))
 	var r_pole := Vector3(0.8, -1.0, 0.45).lerp(Vector3(0.35, -0.6, 1.0), _free_arm)
+	if fp_mode:
+		r_pole = r_pole.lerp(Vector3(0.59, -1.0, 0.58), sprint_amt * (1.0 - _free_arm))
 	var l_pole := Vector3(-0.9, -1.0, 0.15 + plant_w * 0.6).lerp(Vector3(-0.3, -0.6, 1.0), _free_arm)
+	if title_idle and not fp_mode and not weapon.is_pistol() and not weapon.is_melee():
+		r_pole = Vector3(0.39, -0.93, 0.34)
+		l_pole = Vector3(-0.48, -1.0, 0.20)
 	if _free_arm > 0.001:
 		var f := -cos(phase) * move_blend  # left arm forward when the right leg is forward
 		var pump := chest.global_transform * Vector3(-0.23, -0.14 + maxf(f, 0.0) * 0.13, -0.05 - f * 0.3)
 		if fp_mode:
-			# eye-relative but level (ignores view pitch): the hand swings up into
-			# the bottom-left of the view at the front of each stride
-			var lvl := global_transform.basis * Basis(Vector3.UP, aim_yaw)
-			pump = fp_eye.origin + lvl * Vector3(-0.21, -0.5 + maxf(f, 0.0) * 0.3, -0.12 - f * 0.3)
+			# Lead the free arm forward on an arc, keeping a bend at the
+			# elbow. Crossing behind the shoulder used to flip the forearm.
+			pump = fp_eye * Vector3(-0.23 + 0.04 * f, -0.39 + 0.13 * f, -0.26 - 0.17 * f)
 		l_pos = l_pos.lerp(pump, _free_arm)
 	if kwa > 0.0 and not fp_mode:
 		# free arm flung out wide for balance while lying flat in the air
@@ -2502,7 +2760,8 @@ func _update_arms(delta: float) -> void:
 		_reach_at = left_reach
 	if _reach_w > 0.001:
 		l_pos = l_pos.lerp(_reach_at, _reach_w)
-		l_basis = l_basis.orthonormalized().slerp(Basis(Vector3.UP, lower_yaw), _reach_w)
+		var reach_basis := Basis(Vector3.UP, lower_yaw) * Basis(Vector3.BACK, -1.25)
+		l_basis = l_basis.orthonormalized().slerp(reach_basis, _reach_w)
 	if fp_mode and fp_arm_rig != null:
 		var settled := fp_arm_rig.settle_left(Transform3D(l_basis.orthonormalized(), l_pos), delta)
 		l_pos = settled.origin
@@ -2511,7 +2770,7 @@ func _update_arms(delta: float) -> void:
 	# reaches. Real shooters roll the shoulder forward (and blade the torso):
 	# the shoulder follows the hand by up to 13 cm in third person, and as far
 	# as needed in first person, where the shoulders are off-screen.
-	if fp_mode and fp_arm_rig == null and aim_amt > 0.0 and _free_arm < 0.5 and reload_t < 0.0:
+	if fp_mode and fp_arm_rig == null and not fitted_skin and not _fp_fingers_shown() and aim_amt > 0.0 and _free_arm < 0.5 and reload_t < 0.0:
 		# aiming in first person, the gloves and cuffs must not rise into the
 		# view of the gun: each hand drops just below its hold point as the eye sees it
 		var up := fp_eye.basis.y.normalized()
@@ -2536,15 +2795,33 @@ func _update_arms(delta: float) -> void:
 		var free_basis: Basis = elbows[0].global_transform.basis.orthonormalized()
 		if fp_mode and fp_arm_rig != null:
 			free_basis = cb * FPSArmRig.frame(Vector3(0.15, -1.0, -0.4), Vector3.RIGHT)
-		l_basis = l_basis.orthonormalized().slerp(free_basis, _free_arm)
+		elif fp_mode:
+			# The forearm points down local Y but the fingers point down Z.
+			# Transport the hand's back across the bend without a quarter-turn.
+			var axis := -free_basis.y
+			var across := cb.x.slide(axis)
+			if across.length_squared() > 0.001:
+				free_basis = Basis(across.normalized(), (-axis).cross(across).normalized(), -axis)
+		l_basis = l_basis.orthonormalized().slerp(free_basis, _free_arm * (1.0 - _reach_w))
 	_set_basis(hands[0], l_basis)
+	# Spread the fingers as the palm takes weight; lightly uncurl a free hand.
+	var release := maxf(maxf(plant_w, _reach_w), _free_arm * 0.58)
+	if reload_t >= 0.0:
+		release = maxf(release, 0.48 * (1.0 - smoothstep(0.0, 0.12, absf(reload_t - float(_reload_ev.grab)))))
+	var throwing := smoothstep(0.4, 0.58, throw_t) * (1.0 - smoothstep(0.73, 1.0, throw_t))
+	if reload_t >= 0.0:
+		# The hand opens on release and closes around the carried item, then
+		# opens again on return. Follow the existing action clock.
+		var away := smoothstep(0.0, 0.09, reload_t) * (1.0 - smoothstep(0.86, 1.0, reload_t))
+		release = maxf(release, away * (0.28 if hand_mag.visible else 0.65))
+	throwing = maxf(throwing, climb_w)
+	if model_skin != null:
+		var open := Vector2(maxf(weapon.hand_open.x, release), maxf(weapon.hand_open.y, throwing))
+		glove_release = glove_release.lerp(open, 1.0 - exp(-16.0 * delta))
+	if _fp_fingers_shown():
+		_pose_fp_fingers(release, throwing, delta)
 	if not _operator_hands.is_empty():
-		# Spread the fingers as the palm takes weight; lightly uncurl a free hand.
-		var release := maxf(plant_w, _free_arm * 0.58)
-		if reload_t >= 0.0:
-			release = maxf(release, 0.48 * (1.0 - smoothstep(0.0, 0.12, absf(reload_t - float(_reload_ev.grab)))))
 		_operator_hands[0].set_blend_shape_value(0, maxf(weapon.hand_open.x, release))
-		var throwing := smoothstep(0.4, 0.58, throw_t) * (1.0 - smoothstep(0.73, 1.0, throw_t))
 		_operator_hands[1].set_blend_shape_value(0, maxf(weapon.hand_open.y, throwing))
 		# The glove's fitted grip (PropContact): on a gun the support fingertips arc up the side of the handguard and
 		# the firing index lies along the frame instead of curling into the fist. It gives way wherever the hand
@@ -2707,8 +2984,8 @@ static func wrist_angles(hb: Basis, to_elbow: Vector3, side: float) -> Vector2:
 ## and failing that the arm bends the default way, elbow point turned down and out.
 ## Those corrections ease in and out (no pops in the visible forearm).
 var _fp_arm_fix := [Vector3(0, 0, 1), Vector3(0, 0, 1)]   # per arm: shoulder slide share, signed elbow swing (rad), default-bend share
-var _fp_slide := [null, null]   # per arm: eased shoulder slide (world)
-var _fp_pole := [null, null]    # per arm: eased elbow bend direction (world)
+var _fp_slide := [null, null]   # per arm: eased shoulder slide in eye space
+var _fp_pole := [null, null]    # per arm: eased elbow bend direction in eye space
 
 
 func _fp_arm(i: int, target: Vector3, hand_basis: Basis, pole: Vector3, weight: float, delta: float) -> void:
@@ -2723,6 +3000,15 @@ func _fp_arm(i: int, target: Vector3, hand_basis: Basis, pole: Vector3, weight: 
 		var lim: Array = FP_WRIST[i]
 		var flex := clampf(w.x, lim[0], lim[1])
 		var dev := clampf(w.y, lim[2], lim[3])
+		if i == 1:
+			var run := smoothstep(0.0, 1.0, sprint_amt) * (1.0 - aim_amt)
+			flex = lerpf(flex, clampf(flex, -21.0, 5.0), run)
+			dev = lerpf(dev, clampf(dev, -5.0, 17.0), run)
+		elif _fp_fingers_shown():
+			# A close two-hand hold needs the support elbow to track further
+			# under the palm. Leave the contact point fixed throughout.
+			flex = clampf(flex, -34.0, 26.0)
+			dev = clampf(dev, -10.0, 23.0)
 		if flex != w.x or dev != w.y:
 			var dir := (hb * Vector3(-tan(deg_to_rad(flex)) * side, -tan(deg_to_rad(dev)), 1.0)).normalized()
 			# an elbow out past the fingers has no meaningful wrist angle (it wraps
@@ -2736,9 +3022,10 @@ func _fp_arm(i: int, target: Vector3, hand_basis: Basis, pole: Vector3, weight: 
 	# (further while aiming: the gun is pulled in to the face, the shoulders well off-screen)
 	var slide := (want + (s0 - want).normalized() * UPPER_ARM - s0).limit_length(FP_SHOULDER_SLIDE * (1.0 + 0.75 * aim_amt))
 	var ease := 1.0 - exp(-FP_ARM_SETTLE * delta)
+	var eye := fp_eye.basis.orthonormalized()
 	if _fp_slide[i] != null:
-		slide = (_fp_slide[i] as Vector3).lerp(slide, ease)
-	_fp_slide[i] = slide
+		slide = (eye * (_fp_slide[i] as Vector3)).lerp(slide, ease)
+	_fp_slide[i] = eye.transposed() * slide
 	var goal := Vector3(0.0, 0.0, 1.0)
 	for frac in [1.0, 0.5, 0.0]:
 		var at := _reached(s0 + slide * frac, target)
@@ -2748,6 +3035,11 @@ func _fp_arm(i: int, target: Vector3, hand_basis: Basis, pole: Vector3, weight: 
 			goal = Vector3(frac, swing * _swing_sign(axis0, _pole_dir(axis0, want - at)), 0.0)
 			break
 	var fix: Vector3 = _fp_arm_fix[i]
+	if i == 1:
+		# At wide FOV there may be no hidden elbow solution. A visible
+		# sleeve is preferable to forcing the wrist back into the old bend.
+		var priority := smoothstep(0.15, 0.90, sprint_amt) * (1.0 - aim_amt)
+		goal = goal.lerp(Vector3.RIGHT, priority)
 	fix = fix.lerp(goal, ease)
 	_fp_arm_fix[i] = fix
 	sh.global_position = _reached(s0 + slide * fix.x, target)
@@ -2762,11 +3054,11 @@ func _fp_arm(i: int, target: Vector3, hand_basis: Basis, pole: Vector3, weight: 
 	# the bend direction turns smoothly too (it is undefined for a straight arm and
 	# could otherwise flip from one frame to the next)
 	if _fp_pole[i] != null:
-		var prev := _pole_dir(axis, _fp_pole[i])
+		var prev := _pole_dir(axis, eye * (_fp_pole[i] as Vector3))
 		var ang := prev.signed_angle_to(pv, axis)
 		var turn_by := minf(absf(ang) * (1.0 - exp(-FP_POLE_SETTLE * delta)), FP_POLE_SPEED * delta)
 		pv = prev.rotated(axis, signf(ang) * turn_by)
-	_fp_pole[i] = pv
+	_fp_pole[i] = eye.transposed() * pv
 	_solve_ik(sh, elbows[i], UPPER_ARM, FOREARM, target, pv)
 
 
@@ -2935,12 +3227,16 @@ func _update_zombie_arms() -> void:
 		strike = smoothstep(0.3, 0.5, attack_t) * (1.0 - smoothstep(0.75, 1.0, attack_t))
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		var reach := Vector3(side * 0.2, 0.1 + sin(_time * 2.3 + i * 1.7) * 0.06, -0.52 + sin(_time * 1.7 + i * 2.0) * 0.05)
+		var gait := sin(phase + i * PI + 0.32) * move_blend
+		var drive := 0.13 if zombie_kind in ["runner", "berserker"] else 0.075
+		var reach := Vector3(side * (0.205 + 0.025 * gait),
+				0.09 + sin(_time * 2.3 + i * 1.7) * 0.06 + drive * gait * 0.7,
+				-0.49 + sin(_time * 1.7 + i * 2.0) * 0.05 - drive * gait)
 		if zombie_kind == "crawler" and attack_t < 0.0:
 			var crawl_phase := phase + i * PI
 			var palm := global_position + Basis(Vector3.UP, aim_yaw) * Vector3(side * 0.25, 0.14 + maxf(sin(crawl_phase), 0.0) * 0.09 * move_blend, -0.36 + cos(crawl_phase) * 0.14 * move_blend)
 			_solve_ik(shoulders[i], elbows[i], UPPER_ARM, FOREARM, palm, (cb * Vector3(side, -0.2, 0.3)).normalized())
-			_set_basis(hands[i], Basis(Vector3.UP, aim_yaw))
+			_set_basis(hands[i], Basis(Vector3.UP, aim_yaw) * Basis(Vector3.BACK, side * 1.43))
 			continue
 		if side == _attack_lead:
 			# the leading claw: drawn up and out to its own side, then raked down across the body and forward
@@ -2949,7 +3245,7 @@ func _update_zombie_arms() -> void:
 			# the other hand grabs straight in as the swipe lands
 			reach += Vector3(side * 0.05 * wind, 0.2 * wind - 0.12 * strike, 0.12 * wind - 0.2 * strike)
 		_solve_ik(shoulders[i], elbows[i], UPPER_ARM, FOREARM, co + cb * reach, (cb * Vector3(side, -1.0, 0.3)).normalized())
-		_set_basis(hands[i], cb * Basis(Vector3.RIGHT, -0.6 + strike) * Basis(Vector3.BACK, side * 0.5 * strike * float(side == _attack_lead)))
+		_set_basis(hands[i], cb * Basis(Vector3.RIGHT, -0.32 + 0.13 * gait + 0.7 * strike) * Basis(Vector3.BACK, side * (0.45 + 0.16 * gait + 0.5 * strike * float(side == _attack_lead))))
 
 
 func _update_reload_events() -> void:

@@ -13,9 +13,22 @@ Soldiers, the forest map, FX and sound are generated in code; the other maps, mo
 | [![Watch the TECTICA gameplay trailer](docs/screenshots/v139-gameplay-trailer-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-gameplay-trailer.mp4) | [![Watch the TECTICA rifle reveal](docs/screenshots/v139-rifle-reveal-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-rifle-reveal.mp4) |
 | Weapon inspect, then the gunsmith in one take: attachments installed and swapped, attachment skins, gun skins, ending on the exact P90 from the gameplay. Through its reflex sight into real Backrooms combat: a 120 fps slow-motion headshot, a tactical reload, a weapon switch and a scoped kill. | The battle rifle in a dark studio: macro details, the gun taken apart, its bolt cycled, and a 360° orbit. Specs are the game's own values. |
 
-## 🆕 What's new in v1.54.0
+## 🆕 What's new in v1.55.0
 
-**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.54.0-beta) · [video (40 s)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.54.0-beta/tectica-update-1.54.mp4)
+**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.0-beta)
+
+Operators, hands and creatures, and an easier first start.
+
+- **First start:** a new operator sees **PRACTICE**, **START CHAPTER 1** and **ZOMBIE SURVIVAL** at the top of PLAY (keyboard and controller focus start there). Once you finish training or a chapter, the usual DEPLOY / MODE menu is back.
+- **Operators:** the TASK FORCE outfit and enemy soldiers wear the detailed tactical soldier body again, driven by the game's own animation rig. Its clothes now bend cleanly at the shoulders, elbows and knees.
+- **Hands:** in first person the gloves have jointed fingers that wrap each gun's grip and handguard. New sprint and at-rest carry poses.
+- **Bodies:** trouser folds over the boots, shaped boots and faces; zombie dogs and winged creatures reshaped, with paws that stay planted while they run. Feet no longer sink into the concrete on the forest map.
+- **Menu:** the title camera circles your operator slowly, keeping the face and hands clear of the menu panels.
+- **Fixes:** dragging a body no longer puts your hand inside its backpack; one outfit's trousers are no longer mirror-shiny.
+
+## What came in v1.54.0
+
+[release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.54.0-beta) · [video (40 s)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.54.0-beta/tectica-update-1.54.mp4)
 
 A whole-game review pass: bugs, fairness online, campaign, sound, accessibility and speed.
 

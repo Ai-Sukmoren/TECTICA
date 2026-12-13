@@ -60,7 +60,7 @@ func run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	p.set_process_input(false)
-	p.set_outfit("multicam")
+	p.set_outfit("night_ops")
 	p.set_loadout([["hk33", {}], ["g17", {}], ["knife_combat", {}]])
 	p.set_first_person(true)
 	reset_start()
@@ -73,9 +73,9 @@ func run() -> void:
 		"film": await film()
 		"interaction": await interaction()
 		"roster": await roster()
-		"proof": await motion("multicam", 86)
+		"proof": await motion("night_ops", 86)
 		"camera":
-			for outfit in ["multicam", "desert"]:
+			for outfit in ["night_ops", "desert"]:
 				for fov in [60, 86, 120]:
 					await motion(outfit, fov)
 	Settings.mark_clean_exit()
@@ -89,7 +89,7 @@ func menu() -> void:
 	main.tod.running = false
 	main.tod.hour = 15.0
 	main.tod.apply_now()
-	var first := ["multicam", "desert", "recon"]
+	var first := ["night_ops", "desert", "recon"]
 	var looks := first.duplicate()
 	for id in Outfits.OUTFITS:
 		if not id in first: looks.append(id)
@@ -298,7 +298,7 @@ func palm_gap(i: int) -> float:
 	return r.hands[i].global_position.distance_to(r._palm_on_surface(r.hold_markers()[i].global_transform, i).origin) * 1000
 
 func sweep() -> void:
-	for outfit in ["multicam", "desert"]:
+	for outfit in ["night_ops", "desert"]:
 		p.set_outfit(outfit)
 		p.set_first_person(true)
 		for fov in range(60,121,2):
@@ -351,7 +351,7 @@ func coverage() -> void:
 	body.collision_layer = 0
 	body.rig.play_death(Vector3.FORWARD)
 	await frames(65)
-	for outfit in ["multicam","desert"]:
+	for outfit in ["night_ops","desert"]:
 		p.set_outfit(outfit)
 		p.set_first_person(true)
 		for fov in range(60,121,2):
@@ -395,7 +395,7 @@ func coverage() -> void:
 	print("COVERAGE failures=",failures)
 
 func interaction() -> void:
-	for outfit in ["multicam","desert"]:
+	for outfit in ["night_ops","desert"]:
 		p.set_outfit(outfit)
 		p.set_first_person(true)
 		for fov in [60,86,120]:

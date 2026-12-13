@@ -172,7 +172,7 @@ var _net_inspecting := false
 ## `loadout` = weapon specs (another peer's operator brings its own);
 ## `remote` builds a network-driven puppet with a name tag.
 ## Outfit (character skin) this operator wears.
-var outfit := "multicam"
+var outfit := preload("res://scripts/skins/outfits.gd").DEFAULT
 
 
 ## Weapon specs plus this machine's outfit, as sent to other players.
@@ -195,7 +195,7 @@ func setup_player(yaw: float = 0.0, loadout = null, remote: bool = false, tag: S
 	if loadout is Array and not (loadout as Array).is_empty():
 		# another peer's loadout ends with its outfit: {"outfit": id}
 		specs = []
-		outfit_id = "multicam"
+		outfit_id = preload("res://scripts/skins/outfits.gd").DEFAULT
 		for s in loadout:
 			if s is Dictionary and (s as Dictionary).has("outfit"):
 				outfit_id = String(s.outfit)
@@ -203,8 +203,6 @@ func setup_player(yaw: float = 0.0, loadout = null, remote: bool = false, tag: S
 				specs.append(s)
 	outfit = outfit_id
 	setup_soldier(Palettes.outfit(outfit_id), specs, Layers.PLAYER, 0 if remote else Layers.WORLD | Layers.ENEMY, yaw)
-	if outfit == "multicam":
-		use_character_model(Color.WHITE)
 	puppet = remote
 	display_name = tag
 	team = 0
@@ -224,8 +222,6 @@ func set_outfit(id: String) -> void:
 		return
 	outfit = id
 	rebuild_rig(Palettes.outfit(id))
-	if outfit == "multicam":
-		use_character_model(Color.WHITE)
 	_build_rig_extras()
 
 

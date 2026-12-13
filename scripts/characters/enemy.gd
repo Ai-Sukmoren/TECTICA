@@ -102,8 +102,6 @@ func init_enemy(p_player, p_level, data: Dictionary, variant: int) -> void:
 	patrol = data.get("patrol", [])
 	dummy = bool(data.get("dummy", false))
 	setup_soldier(Palettes.enemy(variant), ["akm"], Layers.ENEMY, Layers.WORLD | Layers.PLAYER | Layers.ENEMY, home_yaw)
-	# desert / olive / dark tints so hostiles read differently from the (grey) player
-	use_character_model([Color(1.25, 1.05, 0.72), Color(0.85, 1.0, 0.7), Color(0.75, 0.72, 0.7)][posmod(variant, 3)])
 	team = 1
 	grenades = 1
 	flashbangs = 1 if randf() < 0.4 else 0

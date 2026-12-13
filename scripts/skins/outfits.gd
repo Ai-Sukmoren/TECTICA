@@ -6,7 +6,7 @@ extends RefCounted
 const M = preload("res://scripts/core/materials.gd")
 const Profile = preload("res://scripts/core/profile.gd")
 
-const DEFAULT := "multicam"
+const DEFAULT := "night_ops"
 ## Same rarity colours / names as weapon skins (skins.gd).
 ## MYTHIC (4) outfits are admin exclusive, like mythic weapon skins: never sold.
 const RARITY_NAMES := ["STANDARD", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
@@ -15,11 +15,7 @@ const RARITY_COLORS := [Color(0.7, 0.72, 0.75), Color(0.3, 0.6, 1.0), Color(0.75
 ## id -> look. camo: 4 colours; vest/gear/helmet/gloves/boots/face: colours;
 ## glow: emissive accent colour on gear (neon outfits); headgear: helmet/cap/beanie/none.
 const OUTFITS := {
-	"multicam": {"name": "TASK FORCE", "rarity": 0, "price": 0, "desc": "Woodland multicam, ranger-green plate carrier.",
-		"camo": [Color(0.47, 0.43, 0.32), Color(0.33, 0.35, 0.23), Color(0.58, 0.53, 0.4), Color(0.24, 0.2, 0.15)],
-		"vest": Color(0.21, 0.23, 0.17), "gear": Color(0.43, 0.36, 0.26), "helmet": Color(0.42, 0.38, 0.29),
-		"face": Color(0.16, 0.17, 0.13), "gloves": Color(0.24, 0.21, 0.16), "boots": Color(0.3, 0.24, 0.17), "headgear": "helmet", "nvg": true},
-	"night_ops": {"name": "NIGHT OPS", "rarity": 0, "price": 800, "desc": "Charcoal fatigues for after dark.",
+	"night_ops": {"name": "NIGHT OPS", "rarity": 0, "price": 0, "desc": "Charcoal fatigues for after dark.",
 		"camo": [Color(0.12, 0.12, 0.13), Color(0.18, 0.18, 0.19), Color(0.08, 0.08, 0.09), Color(0.24, 0.24, 0.25)],
 		"vest": Color(0.07, 0.07, 0.08), "gear": Color(0.15, 0.15, 0.16), "helmet": Color(0.09, 0.09, 0.1),
 		"face": Color(0.05, 0.05, 0.06), "gloves": Color(0.06, 0.06, 0.06), "boots": Color(0.07, 0.07, 0.07), "headgear": "helmet", "nvg": true},

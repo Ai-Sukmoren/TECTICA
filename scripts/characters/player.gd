@@ -534,6 +534,9 @@ func _equip_current() -> void:
 const CHEM_COLOR := Color(0.35, 1.0, 0.45)
 
 func _build_chem_lights() -> void:
+	# placed for the procedural body: on the bulkier tactical soldier vest they stood out in front of the chest
+	if rig.model_skin != null and rig.model_skin.tactical_soldier:
+		return
 	var glow := M.emissive("chem_light", CHEM_COLOR, 4.0)
 	for spot in [[Vector3(-0.12, 0.13, -0.175), Vector3(0.25, 0, 0.2)], [Vector3(0.1, 0.16, 0.2), Vector3(-0.2, 0, -0.15)]]:
 		var stick := MeshInstance3D.new()

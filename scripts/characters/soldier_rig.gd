@@ -24,6 +24,7 @@ const Weapon = preload("res://scripts/weapons/weapon.gd")
 const ModelSkin = preload("res://scripts/characters/model_skin.gd")
 const OperatorHand = preload("res://scripts/characters/operator_hand.gd")
 const TaskForceKit = preload("res://scripts/characters/task_force_kit.gd")
+const EyeCensor = preload("res://scripts/characters/eye_censor.gd")
 const Body = preload("res://scripts/characters/body_mesh.gd")
 const FPSArmRig = preload("res://scripts/characters/fps_arm_rig.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -455,6 +456,7 @@ func build(p: Dictionary) -> void:
 		TaskForceKit.limbs(self, p)
 	else:
 		_build_details(p)
+	EyeCensor.fit(self)
 
 
 func _build_field_pack(p: Dictionary) -> void:
@@ -859,6 +861,7 @@ func use_model_scene(ps: PackedScene, tint: Color = Color.WHITE, hide_meshes: Ar
 			continue
 		_body_meshes.append(n)
 	_apply_model_visibility()
+	EyeCensor.fit(self)   # re-placed on the model's face, after the procedural head was hidden
 	return true
 
 

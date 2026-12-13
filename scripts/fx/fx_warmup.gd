@@ -20,6 +20,11 @@ func _ready() -> void:
 	var fwd := -cam.global_transform.basis.z
 	var at := cam.global_position + fwd * 1.2
 	var marks_before: int = FX._decals.size()
+	# some effects hang on the scene root and fade out with tweens; on the title screen the tree is paused, so
+	# they froze in front of the operator (a glow, a ring, a flash square). Note them all to free them below.
+	var spawned: Array[Node] = []
+	var note := func(n: Node) -> void: spawned.append(n)
+	get_tree().node_added.connect(note)
 	var muzzle := Node3D.new()
 	add_child(muzzle)
 	muzzle.global_position = at
@@ -32,6 +37,7 @@ func _ready() -> void:
 	FX.explosion(self, at + fwd * 2.0)
 	FX.water_splash(self, at)
 	FX.chips(self, at, -fwd, Color(0.5, 0.5, 0.5))
+	get_tree().node_added.disconnect(note)
 	done = true
 	for i in FRAMES:
 		await get_tree().process_frame
@@ -40,4 +46,7 @@ func _ready() -> void:
 		var m = FX._decals.pop_back()
 		if is_instance_valid(m):
 			m.queue_free()
+	for n in spawned:
+		if is_instance_valid(n) and not is_ancestor_of(n) and n.is_inside_tree():
+			n.queue_free()
 	queue_free()

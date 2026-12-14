@@ -69,7 +69,10 @@ static func starting_specs() -> Array:
 ## (skin, sticker, charm and part skins stay the player's own).
 static func _bare(spec: Array, extra: Dictionary) -> Array:
 	var out := spec.duplicate(true)
-	out[1] = Data.sanitize(String(out[0]), extra)
+	var choices := extra.duplicate()
+	if spec[1].has("appearance"):
+		choices.appearance = spec[1].appearance
+	out[1] = Data.sanitize(String(out[0]), choices)
 	return out
 
 

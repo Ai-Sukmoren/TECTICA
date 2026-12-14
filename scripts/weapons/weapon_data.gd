@@ -5,6 +5,8 @@ extends RefCounted
 ## modifiers override. "mag" multiplies magazine capacity. "recoil_feel" (optional) picks how the gun moves in the
 ## hands when it fires (SoldierRig.RECOIL_FEEL), in place of its category's.
 
+const HUDSON_H9 := "hudson_h9"
+
 const SLOTS := ["optic", "muzzle", "handguard", "rail", "side", "underbarrel", "magazine", "stock"]
 const SLOT_NAMES := {"optic": "OPTIC", "muzzle": "MUZZLE", "handguard": "HANDGUARD", "rail": "RAIL", "side": "SIDE RAIL", "underbarrel": "UNDERBARREL", "magazine": "MAGAZINE", "stock": "STOCK"}
 
@@ -475,6 +477,8 @@ static func sanitize(id: String, att: Dictionary) -> Dictionary:
 			elif slot == "rail":
 				choice = "none"   # older saves automatically added a bottom adapter for this laser
 		out[slot] = choice if choice in opts else String(w.defaults[slot])
+	if id == "g17" and att.get("appearance") == HUDSON_H9:
+		out.appearance = HUDSON_H9
 	# Add only the adapter a bottom-mounted part requires. The laser has its own side mount.
 	if out.underbarrel != "none" and "rail" in (w.options.rail as Array):
 		out.rail = "rail"

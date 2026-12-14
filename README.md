@@ -724,6 +724,8 @@ multi-computer multiplayer session still needs manual playtesting.
 
 ## Credits
 
+- Hudson H9 sidearm appearance adapted from [low-poly Hudson H9 by D_U (@DU1701)](https://sketchfab.com/3d-models/low-poly-hudson-h9-43d2f680cdb44222ba7436afcdcc6a59), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses a scaled GLB conversion of the assembled model and a rendered thumbnail.
+
 - Default tactical soldier body adapted to the game's animation rig from [Soldier Full Tactical Gear by DanlyVostok](https://sketchfab.com/3d-models/soldier-full-tactical-gear-lowpolygameready-850593a8c7114c188395ba1849a66eb9), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Characters: Quaternius — Ultimate Modular Characters / Universal Base Characters (CC0).
 - Gunshots: *The Free Firearm Sound Library*, Still North Media (CC0); reload foley: *Gun reload sounds*, Joaken (CC0).

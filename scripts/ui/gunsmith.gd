@@ -10,6 +10,7 @@ const Skins = preload("res://scripts/skins/skins.gd")
 const Charm = preload("res://scripts/skins/charm.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 
+const H9_THUMBNAIL := preload("res://assets/models/hudson_h9/thumbnail.png")
 const WeaponPreview = preload("res://scripts/ui/weapon_preview.gd")
 
 var hud
@@ -55,6 +56,8 @@ func _build_rows() -> void:
 			_rows.append({"t": "att", "s": "smg", "a": a})
 	_rows.append({"t": "charm", "s": "smg"})
 	_rows.append({"t": "weapon", "s": "secondary"})
+	if Loadout.entry("secondary").id == "g17":
+		_rows.append({"t": "appearance", "s": "secondary"})
 	for a in Data.SLOTS:
 		if a != "stock":
 			_rows.append({"t": "att", "s": "secondary", "a": a})
@@ -77,6 +80,12 @@ func _change(i: int, dir: int) -> void:
 			Loadout.cycle_class(dir)
 		"weapon":
 			Loadout.cycle_weapon(r.s, dir)
+		"appearance":
+			var att: Dictionary = Loadout.entry("secondary").att
+			if att.has("appearance"):
+				att.erase("appearance")
+			else:
+				att.appearance = Data.HUDSON_H9
 		"att":
 			Loadout.cycle_attachment(r.s, r.a, dir)
 		"charm":
@@ -87,7 +96,7 @@ func _change(i: int, dir: int) -> void:
 			return
 	Sfx.play(hud, "switch", Vector3.ZERO, -12.0, 0.0)
 	# in a solo match the gun in the operator's hands changes as you pick
-	if r.t in ["weapon", "att", "charm", "knife", "class"]:
+	if r.t in ["weapon", "appearance", "att", "charm", "knife", "class"]:
 		hud.gunsmith_live_update()
 
 
@@ -218,6 +227,10 @@ func draw(c: Control, vp: Vector2) -> void:
 				value = "%s   %s" % [Data.WEAPONS[e.id].name, Data.WEAPONS[e.id].category]
 				head = true
 				y += 10.0
+			"appearance":
+				indent = 22.0
+				label = "APPEARANCE"
+				value = "HUDSON H9" if Loadout.entry(r.s).att.has("appearance") else "FACTORY"
 			"att":
 				var e2: Dictionary = Loadout.entry(r.s)
 				indent = 22.0
@@ -251,6 +264,9 @@ func draw(c: Control, vp: Vector2) -> void:
 		if value != "":
 			var shown := ("<  " + value + "  >") if sel else value
 			hud._text(c, Vector2(rect.position.x + 170, y), shown, 14 if head else 13, hud.WARN if sel else col, HORIZONTAL_ALIGNMENT_LEFT, -1, head)
+		if r.t == "appearance" and Loadout.entry(r.s).att.has("appearance"):
+			var size := Vector2(H9_THUMBNAIL.get_size()) * (row_step / H9_THUMBNAIL.get_height())
+			c.draw_texture_rect(H9_THUMBNAIL, Rect2(rect.end.x - size.x - 12, y - size.y, size.x, size.y), false)
 		if _part_row(i):
 			# this attachment's own skin; Q / E (or a click here) changes it
 			var wid := String(Loadout.entry(r.s).id)
@@ -269,8 +285,10 @@ func draw(c: Control, vp: Vector2) -> void:
 	var e3: Dictionary = Loadout.entry(slot)
 	var st := Data.compute(e3.id, e3.att)
 	var base := Data.compute(e3.id, Data.WEAPONS[e3.id].defaults)
-	hud._text(c, pr.position + Vector2(18, 34), String(st.name), 28, hud.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
+	hud._text(c, pr.position + Vector2(18, 34), "HUDSON H9" if e3.att.has("appearance") else String(st.name), 28, hud.TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
 	hud._text(c, pr.position + Vector2(18, 56), String(st.category) + ("   ·   SUPPRESSED" if st.suppressed else "") + ("   ·   ARMOR-PIERCING" if st.get("pierce", false) else ""), 12, hud.DIM)
+	if e3.att.has("appearance"):
+		hud._text(c, pr.position + Vector2(18, 96), "Model by D_U (@DU1701)  ·  Sketchfab  ·  CC BY 4.0", 12, hud.DIM)
 	var sk2 := Collection.skin_for(String(e3.id))
 	hud._text(c, pr.position + Vector2(18, 76), "SKIN  ·  " + (Skins.finish_name(sk2).to_upper() if sk2 != "" else "FACTORY  (ARMORY TO CHANGE)"), 12,
 			Skins.RARITY_COLORS[Skins.rarity_of(sk2)] if sk2 != "" else hud.DIM, HORIZONTAL_ALIGNMENT_LEFT, -1, true)

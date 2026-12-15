@@ -123,14 +123,15 @@ static func _segment(chain: int, j: int, length: float, r: float, tip: bool) -> 
 
 
 ## The measured hold for a weapon: {"r": [[a,a,a] x4, [t,t]], "l": ..., "trigger": [a,a,a]},
-## or an empty dictionary when the weapon was never measured.
+## or an empty dictionary when the weapon was never measured. A gun without its own
+## measurement may name a similar gun's to borrow ("hold" in weapon_data.gd).
 static func fit_for(weapon: Node3D) -> Dictionary:
 	if weapon == null:
 		return {}
-	var key := fit_key(weapon)
-	if Fit.DATA.has(key):
-		return Fit.DATA[key]
-	return Fit.DATA.get(String(weapon.stats.model), {})
+	for key in [fit_key(weapon), String(weapon.stats.model), String(weapon.stats.get("hold", ""))]:
+		if Fit.DATA.has(key):
+			return Fit.DATA[key]
+	return {}
 
 
 ## Pose one hand. `fit` is that hand's measured angles ([] = relaxed), `open` 0..1

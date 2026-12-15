@@ -13,9 +13,15 @@ Soldiers, the forest map, FX and sound are generated in code; the other maps, mo
 | [![Watch the TECTICA gameplay trailer](docs/screenshots/v139-gameplay-trailer-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-gameplay-trailer.mp4) | [![Watch the TECTICA rifle reveal](docs/screenshots/v139-rifle-reveal-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-rifle-reveal.mp4) |
 | Weapon inspect, then the gunsmith in one take: attachments installed and swapped, attachment skins, gun skins, ending on the exact P90 from the gameplay. Through its reflex sight into real Backrooms combat: a 120 fps slow-motion headshot, a tactical reload, a weapon switch and a scoped kill. | The battle rifle in a dark studio: macro details, the gun taken apart, its bolt cycled, and a 360° orbit. Specs are the game's own values. |
 
-## 🆕 What's new in v1.55.1
+## 🆕 What's new in v1.55.2
 
-**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.1-beta)
+**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.2)
+
+- **New sidearm, the Hudson H9:** a 9 mm pistol with 15 rounds and a little less kick than the Glock 17. Pick it in the **PISTOL** row of the Gunsmith; it takes a suppressor, the side laser, magazines and skins. The Glock 17 and all your saved loadouts stay as they were.
+
+## What came in v1.55.1
+
+[release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.1-beta)
 
 - **Eye censor bar:** every character, from your operator to bots, soldiers and zombies, wears a black bar across the eyes. Your own first-person view stays clear.
 - **TASK FORCE removed:** the TASK FORCE outfit and its detailed body are gone. **NIGHT OPS** is now free and the starting outfit; anyone wearing TASK FORCE switches to it automatically. Enemy soldiers are back on the classic body.
@@ -725,6 +731,7 @@ multi-computer multiplayer session still needs manual playtesting.
 ## Credits
 
 - Default tactical soldier body adapted to the game's animation rig from [Soldier Full Tactical Gear by DanlyVostok](https://sketchfab.com/3d-models/soldier-full-tactical-gear-lowpolygameready-850593a8c7114c188395ba1849a66eb9), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Hudson H9 sidearm adapted from [low-poly Hudson H9 by D_U (@DU1701)](https://sketchfab.com/3d-models/low-poly-hudson-h9-43d2f680cdb44222ba7436afcdcc6a59), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses a scaled GLB conversion of the assembled model.
 - Characters: Quaternius — Ultimate Modular Characters / Universal Base Characters (CC0).
 - Gunshots: *The Free Firearm Sound Library*, Still North Media (CC0); reload foley: *Gun reload sounds*, Joaken (CC0).
   Both via OpenGameArt; details in `assets/audio/sfx/CREDITS.md`.

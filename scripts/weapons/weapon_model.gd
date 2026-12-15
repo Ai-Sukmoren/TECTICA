@@ -435,7 +435,7 @@ static func _glb_suppressor(at: Node3D, file: String) -> bool:
 
 static func _mgp7(r: Node3D) -> Dictionary:
 	var conv := Basis.from_euler(_Y90)
-	var held := _glb_meshes(r, PACK4 + "MGP7/MGP7_Rigged.glb", conv, "_Mag_")
+	var held := _glb_meshes(r, model_path("mgp7"), conv, "_Mag_")
 	var bolt := _moving_part(r, "MGP7_BulletEject")
 	var mag: Array = []
 	for k in held:
@@ -462,7 +462,7 @@ static func _mgp7(r: Node3D) -> Dictionary:
 
 static func _zc57(r: Node3D) -> Dictionary:
 	var conv := Basis.from_euler(_Y90) * Basis.from_euler(Vector3(-PI * 0.5, 0, 0))
-	var held := _glb_meshes(r, PACK4 + "ZC57/ZC57_Rigged.glb", conv, "_Mag")
+	var held := _glb_meshes(r, model_path("zc57"), conv, "_Mag")
 	var bolt := _moving_part(r, "ZC57_Slide")
 	var mag: Array = []
 	for k in held:
@@ -590,6 +590,11 @@ const LP_GUNS := {
 	"m700": {"bolt_action": [1.5, 0.1], "length": 1.08, "grip": Vector2(-1.625, -0.39), "support": Vector2(1.69, -0.04), "mag": Vector2(0.17, -0.36),
 			"muzzle": Vector2(6.2, 0.25), "eject": Vector2(-0.26, 0.29), "charge": Vector2(-0.72, 0.0), "under": Vector2(2.98, -0.09), "rail_adapter": true,
 			"sight": Vector2(-1.9, 0.72), "rail": Vector2(0.0, 0.3), "relief": 0.1},
+	# Hudson H9 by D_U (CC BY 4.0, see README credits): redistributable, so it lives in the repository
+	"hudson_h9": {"path": "res://assets/models/hudson_h9/hudson_h9.glb",
+			"length": 0.194, "pistol": true, "grip": Vector2(-0.55, -0.13), "mag": Vector2(-0.555, -0.2),
+			"muzzle": Vector2(0.969, 0.51), "eject": Vector2(0.02, 0.52), "charge": Vector2(-0.76, 0.42), "under": Vector2(0.59, 0.08),
+			"sight": Vector2(-0.76, 0.666)},
 	"g17": {"length": 0.2, "pistol": true, "grip": Vector2(-0.62, -0.08), "mag": Vector2(-0.5, 0.3),
 			"muzzle": Vector2(1.17, 0.566), "eject": Vector2(0.2, 0.62), "charge": Vector2(-0.75, 0.55), "under": Vector2(0.524, 0.295),
 			"sight": Vector2(-0.787, 0.69)},
@@ -629,6 +634,16 @@ const LP_GUNS := {
 }
 
 
+## The model file a gun is built from; without it the gun is only a _placeholder block (or has no body at all).
+static func model_path(model: String) -> String:
+	match model:
+		"mgp7", "zc57":
+			return PACK4 + "%s/%s_Rigged.glb" % [model.to_upper(), model.to_upper()]
+		"marlin":
+			return MARLIN_GLB
+	return String((LP_GUNS.get(model, {}) as Dictionary).get("path", LOW_POLY + model + ".glb"))
+
+
 ## A source side-view point (x forward, z up, 10 cm units) in weapon space.
 static func _lp(v: Vector2, g: Vector2, side: float = 0.0) -> Vector3:
 	return Vector3(side, (v.y - g.y) * 0.1, -(v.x - g.x) * 0.1)
@@ -638,7 +653,7 @@ static func _low_poly(r: Node3D, model: String, att: Dictionary = {}) -> Diction
 	var spec: Dictionary = LP_GUNS.get(model, {})
 	var handguard := String(att.get("handguard", "standard"))
 	var pistol := bool(spec.get("pistol", false))
-	var path := LOW_POLY + model + ".glb"
+	var path := model_path(model)
 	if spec.is_empty() or not ResourceLoader.exists(path):
 		return _placeholder(r, float(spec.get("length", 0.8)), pistol)
 	var list := _glb_list(path)

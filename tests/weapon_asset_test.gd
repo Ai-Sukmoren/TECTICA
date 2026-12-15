@@ -2,6 +2,8 @@ extends SceneTree
 ## Structural regression for every gun and every permitted attachment option.
 const Weapon = preload("res://scripts/weapons/weapon.gd")
 const Data = preload("res://scripts/weapons/weapon_data.gd")
+const Model = preload("res://scripts/weapons/weapon_model.gd")
+const Knife = preload("res://scripts/weapons/knife_model.gd")
 var failures := 0
 var checked := 0
 var worst_meshes := 0
@@ -10,7 +12,12 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	# a missing model file is drawn as a plain block (or nothing), which still has geometry: check the files themselves
+	for id in ["karambit", "butterfly"]:   # the combat knife is built in code
+		_check(ResourceLoader.exists(Knife.KNIFE_DIR + id + ".glb"), id + " model file is missing")
 	for id in Data.PRIMARIES + Data.SMGS + Data.SECONDARIES:
+		var file := Model.model_path(String(Data.WEAPONS[id].model))
+		_check(ResourceLoader.exists(file), "%s model file is missing, a stand-in is drawn (%s)" % [id, file])
 		var defaults: Dictionary = Data.WEAPONS[id].defaults
 		for slot in Data.SLOTS:
 			for option in Data.WEAPONS[id].options[slot]:

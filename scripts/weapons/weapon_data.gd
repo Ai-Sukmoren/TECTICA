@@ -207,6 +207,21 @@ const WEAPONS := {
 				"magazine": ["standard", "extended", "fast", "hollow"], "stock": ["standard"]},
 		"defaults": {"handguard": "standard", "rail": "none", "optic": "iron", "muzzle": "none", "side": "none", "underbarrel": "none", "magazine": "standard", "stock": "standard"},
 	},
+	# Hudson H9: 9 mm, 15 rounds, a very low bore (less climb than the Glock). "hold": its hands use the
+	# G17's measured glove fit until tools/fit_glove_fingers.py has measured its own.
+	"hudson_h9": {
+		"name": "HUDSON H9", "category": "PISTOL", "kind": "pistol", "model": "hudson_h9", "hold": "g17",
+		"mag": 15, "reserve": 90, "rpm": 450, "auto": false, "pellets": 1,
+		"damage": 30.0, "range": 45.0, "falloff_start": 16.0,
+		"spread_hip": 2.0, "spread_aim": 0.7, "spread_move": 1.6,
+		"bloom_add": 0.7, "bloom_max": 3.0, "bloom_recover": 7.5,
+		"recoil": 0.82, "reload": 1.5, "reload_empty": 1.8,
+		"suppressed": false, "noise_radius": 27.0, "shake": 0.12, "sound": "shot_pistol", "volume": -2.0,
+		"mobility": 1.06, "ads_speed": 1.35,
+		"options": {"handguard": ["standard"], "rail": ["none"], "optic": ["iron"], "muzzle": ["none", "suppressor"], "side": _SIDE_LASER, "underbarrel": ["none"],
+				"magazine": ["standard", "extended", "fast", "hollow"], "stock": ["standard"]},
+		"defaults": {"handguard": "standard", "rail": "none", "optic": "iron", "muzzle": "none", "side": "none", "underbarrel": "none", "magazine": "standard", "stock": "standard"},
+	},
 	# B&T VP9: bolt-action pistol with an integral suppressor, five rounds
 	"vp9": {
 		"name": "B&T VP9", "category": "PISTOL", "kind": "pistol", "model": "vp9",
@@ -426,7 +441,7 @@ const PRIMARIES := ["hk33", "aug_a1", "scar_h", "as_val", "uar10", "l96a1", "m70
 		"aug_a4", "bren_2", "honey_badger", "scar_sc", "mcx_spear"]
 ## The middle slot: submachine guns.
 const SMGS := ["mgp7", "gepard", "p90", "mp7_a1", "pdr_c"]
-const SECONDARIES := ["g17", "zc57", "vp9"]
+const SECONDARIES := ["g17", "zc57", "vp9", "hudson_h9"]
 const KNIVES := ["knife_combat", "karambit", "butterfly"]
 
 const CLASSES := [

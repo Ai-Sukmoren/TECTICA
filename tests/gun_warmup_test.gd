@@ -36,7 +36,7 @@ func run() -> void:
 	check(not is_instance_valid(w), "the warm-up frees itself before the map is shown")
 	var missing: Array = []
 	for id in Data.PRIMARIES + Data.SMGS + Data.SECONDARIES:
-		var path := Model.LOW_POLY + String(Data.WEAPONS[id].model) + ".glb"
+		var path := Model.model_path(String(Data.WEAPONS[id].model))
 		if ResourceLoader.exists(path) and not Model._scenes.has(path):
 			missing.append(id)
 	check(missing.is_empty(), "every gun's model file stays loaded %s" % [missing])

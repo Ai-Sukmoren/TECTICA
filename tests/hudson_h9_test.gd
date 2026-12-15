@@ -36,6 +36,7 @@ func run() -> void:
 	check(parts.mag != null and parts.mag.get_child_count() > 0, "the magazine comes out")
 	var own_parts: Array = parts.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.has_meta("pack4"))
 	check(own_parts.size() >= 3, "body, slide and magazine come from the model (%d parts)" % own_parts.size())
+	check(own_parts.all(func(m): return m.transform.basis.get_scale().is_equal_approx(Vector3.ONE)), "H9 model scale is baked for in-game skins")
 	parts.root.free()
 
 	var gun := Weapon.new()

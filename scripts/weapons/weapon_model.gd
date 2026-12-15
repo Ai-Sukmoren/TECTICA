@@ -592,7 +592,7 @@ const LP_GUNS := {
 			"sight": Vector2(-1.9, 0.72), "rail": Vector2(0.0, 0.3), "relief": 0.1},
 	# Hudson H9 by D_U (CC BY 4.0, see README credits): redistributable, so it lives in the repository
 	"hudson_h9": {"path": "res://assets/models/hudson_h9/hudson_h9.glb",
-			"length": 0.194, "pistol": true, "grip": Vector2(-0.55, -0.13), "mag": Vector2(-0.555, -0.2),
+			"length": 0.194, "pistol": true, "grip": Vector2(-0.55, -0.13), "mag": Vector2(-0.41, 0.25),
 			"muzzle": Vector2(0.969, 0.51), "eject": Vector2(0.02, 0.52), "charge": Vector2(-0.76, 0.42), "under": Vector2(0.59, 0.08),
 			"sight": Vector2(-0.76, 0.666)},
 	"g17": {"length": 0.2, "pistol": true, "grip": Vector2(-0.62, -0.08), "mag": Vector2(-0.5, 0.3),
@@ -669,12 +669,20 @@ static func _low_poly(r: Node3D, model: String, att: Dictionary = {}) -> Diction
 		# IronFrontFold) if the model has one, else none
 		if part.begins_with("Iron") and part.ends_with("Fold") == (att.get("optic", "iron") == "iron"):
 			continue
+		var mesh: Mesh = e[1]
+		var xf: Transform3D = e[2]
+		# Bake H9 import scale so skin patterns use the final visual scale.
+		if model == "hudson_h9":
+			var sc := xf.basis.get_scale()
+			if not sc.is_equal_approx(Vector3.ONE):
+				mesh = _baked(mesh, sc)
+				xf = Transform3D(xf.basis.orthonormalized(), xf.origin)
 		if part.begins_with("Mag"):
-			mag = [e[1], e[2]]
+			mag = [mesh, xf]
 			continue
 		var mi := MeshInstance3D.new()
-		mi.mesh = e[1]
-		mi.transform = e[2]
+		mi.mesh = mesh
+		mi.transform = xf
 		mi.set_meta("pack4", true)   # skins recolour these too
 		if part.begins_with("Body") and handguard == "hex" and spec.has("hex"):
 			mi.mesh = _without_handguard(model, e[1], e[2], spec)

@@ -1520,6 +1520,7 @@ func play_reload(duration: float, empty: bool) -> void:
 
 
 func cancel_reload() -> void:
+	if reload_t >= 0.0: Sfx.Mix.cancel(self)
 	reload_t = -1.0
 	hand_mag.visible = false
 	if weapon and weapon.mag_node:

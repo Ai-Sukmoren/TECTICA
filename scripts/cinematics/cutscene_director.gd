@@ -681,7 +681,7 @@ func _one_shot(sound: String, vol: float) -> void:
 	var s := AudioStreamPlayer.new()
 	s.stream = CineAudio.stream(sound)
 	s.volume_db = vol
-	s.bus = &"SFX"
+	s.bus = &"Voice" if sound.begins_with("squelch") else &"SFX"
 	add_child(s)
 	s.play()
 	s.finished.connect(s.queue_free)
@@ -703,7 +703,7 @@ func _loop_to(sound: String, vol: float, fade: float, at = null) -> void:
 		else:
 			p = AudioStreamPlayer.new()
 		p.set("stream", CineAudio.stream(sound))
-		p.set("bus", &"SFX")
+		p.set("bus", &"Voice" if sound == "static" else (&"SFX" if sound == "rotor" else &"Ambience"))
 		p.set("volume_db", -60.0)
 		if at != null:
 			p.set_meta("at", at)   # (a null meta value would delete the key)

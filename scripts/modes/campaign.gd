@@ -336,7 +336,7 @@ func _after_advance(done: Dictionary) -> void:
 	if String(done.get("kind", "")) == "interact":
 		Sfx.play_ui(main, "kill", -4.0, 0.0)
 		main.hud.add_feed("INTEL SECURED", Color(0.5, 1.0, 0.7))
-	Sfx.play(main, "mag_in", main.player.global_position, 0.0, 0.0)
+	Sfx.play_ui(main, "accept", -8.0)
 	if step >= objectives.size():
 		completed[chapter] = main.grade if main.grade != "" else "C"
 		main.on_chapter_complete()

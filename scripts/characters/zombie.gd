@@ -186,10 +186,10 @@ func _on_footstep(pos: Vector3, _intensity: float) -> void:
 	if kind == "bat":
 		return
 	if Water.wading(pos):
-		Sfx.play(self, "splash_step", pos, -17.0, 0.25)
+		Sfx.play_foley(self, "splash_step", pos, -17.0, 0.25)
 		FX.water_splash(self, Vector3(pos.x, Water.surface_y, pos.z), 0.7)
 	elif randf() < 0.5:
-		Sfx.play(self, "footstep", pos, -21.0, 0.3)
+		Sfx.play_foley(self, Sfx.Mix.surface(self,pos), pos, lerpf(-21.0,-14.0,_intensity), 0.13)
 
 
 func alert(_pos: Vector3) -> void:
@@ -768,9 +768,11 @@ func _clear_melee_path() -> bool:
 func _vocalize() -> void:
 	match kind:
 		"bat":
-			Sfx.play(self, "hitmarker", global_position + Vector3.UP * CreatureBody.BAT_HOVER, -14.0, 0.4)
-		"dog":
+			Sfx.play(self, "groan", global_position + Vector3.UP * CreatureBody.BAT_HOVER, -11.0)
+		"dog", "crawler":
 			Sfx.play(self, "groan", global_position + Vector3.UP * 0.6, -6.0, 0.45)
+		"boss":
+			Sfx.play(self, "groan", global_position + Vector3.UP * 2.1, -6.0)
 		_:
 			Sfx.play(self, "groan", global_position + Vector3.UP * 1.5, -9.0 if kind not in ["brute", "bloater"] else -4.0, 0.25)
 

@@ -85,7 +85,7 @@ func _change(i: int, dir: int) -> void:
 			Loadout.cycle_knife(dir)
 		_:
 			return
-	Sfx.play(hud, "switch", Vector3.ZERO, -12.0, 0.0)
+	Sfx.play_ui(hud, "accept", -11.0)
 	# in a solo match the gun in the operator's hands changes as you pick
 	if r.t in ["weapon", "att", "charm", "knife", "class"]:
 		hud.gunsmith_live_update()
@@ -103,7 +103,7 @@ func _change_part_skin(i: int, dir: int) -> void:
 		return
 	var r: Dictionary = _rows[i]
 	Collection.cycle_part(String(Loadout.entry(r.s).id), r.a, dir)
-	Sfx.play(hud, "switch", Vector3.ZERO, -12.0, 0.0)
+	Sfx.play_ui(hud, "accept", -11.0)
 	hud.gunsmith_live_update()
 
 

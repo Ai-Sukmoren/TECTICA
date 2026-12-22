@@ -385,6 +385,8 @@ func _apply_event(node: Node, kind: String, args: Array) -> void:
 			node.throwing = 0.7
 			node.rig.play_throw(0.7)
 		"grenade":
+			if args.size() > 3 and args[3] == "vog":
+				preload("res://scripts/fx/sfx.gd").play(node,"launcher",args[0],-2.0)
 			spawn_grenade(node, args[0], args[1], args[2], true, String(args[3]) if args.size() > 3 else "frag")
 		"vault":
 			node.rig.play_vault(float(args[0]), float(args[1]), args[2], args.size() > 3 and bool(args[3]))

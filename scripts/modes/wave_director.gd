@@ -152,6 +152,7 @@ func _begin_wave() -> void:
 
 
 func _announce_wave() -> void:
+	Sfx.play_ui(main, "warning", -6.0)
 	main.hud.add_feed("WAVE %d  ·  %d INFECTED INBOUND" % [wave, to_spawn], Color(1.0, 0.4, 0.3))
 	main.hud.wave_banner("WAVE %d" % wave, "%d INFECTED INBOUND" % to_spawn)
 	match wave:
@@ -200,7 +201,7 @@ func apply_wave_end() -> void:
 		reward = "+%d HP  ·  " % restored + reward
 	main.hud.add_feed("WAVE %d CLEARED  ·  " % wave + reward, Color(0.55, 1.0, 0.6))
 	main.hud.wave_banner("WAVE %d CLEARED" % wave, reward + "  ·  ARCADE SHOP OPEN")
-	Sfx.play(main, "mag_in", p.global_position, 0.0)
+	Sfx.play_ui(main, "clear", -6.0)
 
 
 ## Host events on clients.

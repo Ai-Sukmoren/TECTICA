@@ -496,6 +496,7 @@ func _menu_activate(i: int, dir: int = 0) -> void:
 	var e := _menu_entries()
 	if i < 0 or i >= e.size():
 		return
+	Sfx.play_ui(self, "accept" if dir == 0 else "focus", -11.0)
 	match String(e[i].id):
 		"rooms":
 			room_browser.open()
@@ -712,8 +713,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if title:
 		var items := _menu_items()
 		if event.is_action_pressed("ui_up") or event.is_action_pressed("move_forward"):
+			Sfx.play_ui(self, "focus", -15.0)
 			menu_index = posmod(menu_index - 1, items.size())
 		elif event.is_action_pressed("ui_down") or event.is_action_pressed("move_back"):
+			Sfx.play_ui(self, "focus", -15.0)
 			menu_index = posmod(menu_index + 1, items.size())
 		elif event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
 			if _menu_arrow(menu_index):
@@ -726,6 +729,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventMouseMotion:
 			for i in _menu_rects.size():
 				if (_menu_rects[i] as Rect2).has_point(event.position):
+					if menu_index != i: Sfx.play_ui(self, "focus", -15.0)
 					menu_index = i
 		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			for i in _menu_rects.size():
@@ -840,7 +844,7 @@ func _show_progression() -> void:
 		if kind == "level":
 			wave_banner("RANK UP")
 		if player != null:
-			Sfx.play_ui(player, "kill" if kind != "weapon" else "mag_in", -2.0, 0.0)
+			Sfx.play_ui(player, "kill" if kind != "weapon" else "accept", -2.0, 0.0)
 
 
 ## Marks hostiles the operator has line of sight to (shown on the radar).
@@ -2350,7 +2354,7 @@ func _open_shop() -> void:
 	main.director.shop_open = true
 	player.rig.cancel_inspect()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	Sfx.play(player, "mag_in", player.global_position, -4.0, 0.0)
+	Sfx.play_ui(player, "accept", -10.0)
 
 
 func _close_shop() -> void:
@@ -2381,7 +2385,7 @@ func _shop_activate(i: int) -> void:
 		return
 	if r.id == "fit_to":
 		main.director.shop.cycle_fit(player, 1)
-		Sfx.play(player, "switch", player.global_position, -10.0, 0.0)
+		Sfx.play_ui(player, "focus", -13.0)
 		return
 	var msg: String = main.director.shop.buy(String(r.id), player)
 	if msg == "":
@@ -2390,13 +2394,13 @@ func _shop_activate(i: int) -> void:
 		else:
 			_shop_msg = "ALREADY OWNED" if String(r.note) != "" else ("NOT ENOUGH POINTS" if not bool(r.afford) else "NOT NEEDED RIGHT NOW")
 		_shop_msg_t = 1.6
-		Sfx.play(player, "dry", player.global_position, -6.0, 0.0)
+		Sfx.play_ui(player, "deny", -8.0)
 		return
 	_shop_msg = msg
 	_shop_msg_t = 2.0
 	add_feed(msg, Color(1.0, 0.82, 0.35))
 	main.refresh_ammo()
-	Sfx.play(player, "mag_in", player.global_position, 0.0, 0.05)
+	Sfx.play_ui(player, "buy", -7.0)
 
 
 func _shop_input(event: InputEvent) -> void:
@@ -2415,7 +2419,7 @@ func _shop_input(event: InputEvent) -> void:
 			or event.is_action_pressed("move_right")) and String(_shop_rows_now()[clampi(shop_index, 0, n - 1)].id) == "fit_to":
 		var dir := -1 if event.is_action_pressed("ui_left") or event.is_action_pressed("move_left") else 1
 		main.director.shop.cycle_fit(player, dir)
-		Sfx.play(player, "switch", player.global_position, -10.0, 0.0)
+		Sfx.play_ui(player, "focus", -13.0)
 	elif event.is_action_pressed("ui_up") or event.is_action_pressed("move_forward"):
 		shop_index = posmod(shop_index - 1, n)
 		_shop_follow = true
@@ -2638,6 +2642,7 @@ func _pause_activate(i: int) -> void:
 	if i < 0 or i >= items.size():
 		return
 	var item: String = items[i]
+	Sfx.play_ui(self, "accept", -11.0)
 	if item == "RESUME":
 		_resume()
 	elif item == "SETTINGS":
@@ -2698,11 +2703,11 @@ func _settings_input(event: InputEvent) -> void:
 				_binding = ""
 			elif Settings.Controls.rebind(_binding, event):
 				_binding = ""
-				Sfx.play(player, "mag_in", player.global_position, -4.0, 0.0)
+				Sfx.play_ui(player, "accept", -10.0)
 		elif event is InputEventMouseButton and event.pressed:
 			if Settings.Controls.rebind(_binding, event):
 				_binding = ""
-				Sfx.play(player, "mag_in", player.global_position, -4.0, 0.0)
+				Sfx.play_ui(player, "accept", -10.0)
 		get_viewport().set_input_as_handled()
 		return
 	var on_bind: bool = settings_row < rows.size() and Settings.is_bind(rows[settings_row])
@@ -2766,7 +2771,7 @@ func _settings_rects_index(i: int, row_count: int) -> int:
 func _bind_row(row: Array) -> void:
 	if String(row[2]) == "reset":
 		Settings.Controls.reset_all()
-		Sfx.play(player, "mag_in", player.global_position, -4.0, 0.0)
+		Sfx.play_ui(player, "accept", -10.0)
 		return
 	_binding = String(row[0])
 
@@ -2780,6 +2785,7 @@ func _settings_set_tab(t: int) -> void:
 
 func _settings_adjust(row: Array, dir: int) -> void:
 	Settings.adjust(row, dir)
+	Sfx.play_ui(self, "focus", -14.0)
 
 
 func _close_settings() -> void:
@@ -2998,6 +3004,7 @@ func _mp_items() -> Array:
 
 
 func _mp_activate(i: int, dir: int = 0) -> void:
+	Sfx.play_ui(self, "accept" if dir == 0 else "focus", -11.0)
 	match i:
 		7:
 			_mp_save()
@@ -3355,16 +3362,16 @@ func _auth_submit(create: bool) -> void:
 		_auth_bad = true
 		_auth_pin = ""
 		_auth_row = 1
-		Sfx.play(player, "dry", player.global_position, -6.0, 0.0)
+		Sfx.play_ui(player, "deny", -8.0)
 		return
-	Sfx.play(player, "mag_in", player.global_position, -2.0, 0.0)
+	Sfx.play_ui(player, "accept", -10.0)
 	_switch_profile()
 
 
 ## No account needed: plays at once, progress kept for a later CREATE ACCOUNT.
 func _play_as_guest() -> void:
 	Profile.play_as_guest()
-	Sfx.play(player, "mag_in", player.global_position, -2.0, 0.0)
+	Sfx.play_ui(player, "accept", -10.0)
 	_switch_profile()
 
 

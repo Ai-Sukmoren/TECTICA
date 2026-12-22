@@ -78,6 +78,9 @@ const ROWS := {
 		["master_volume", "MASTER VOLUME", 0.0, 1.0, 0.05],
 		["music_volume", "MUSIC VOLUME", 0.0, 1.0, 0.05],
 		["sfx_volume", "EFFECTS VOLUME", 0.0, 1.0, 0.05],
+		["ambience_volume", "AMBIENCE", 0.0, 1.0, 0.05],
+		["ui_volume", "INTERFACE", 0.0, 1.0, 0.05],
+		["voice_volume", "VOICE & CREATURES", 0.0, 1.0, 0.05],
 	],
 }
 
@@ -96,6 +99,7 @@ const PRESET_VALUES := {
 
 static var v := {
 	"sensitivity": 1.0, "fov": 86.0, "master_volume": 0.9, "music_volume": 0.7, "sfx_volume": 0.9,
+	"ui_volume": 0.85, "voice_volume": 0.86, "ambience_volume": 0.72,
 	"shake": 1.0, "show_fps": false, "damage_numbers": true, "killcam": true, "cutscenes": true, "auto_vault": true,
 	"crosshair": 0, "crosshair_color": 0, "crosshair_size": 1.0, "crosshair_alpha": 0.92,
 	"crosshair_outline": true, "crosshair_spread": true, "film_grain": true, "vsync": true,
@@ -250,7 +254,9 @@ static func apply() -> void:
 	_set_bus("Music", float(v.music_volume))
 	_set_bus("SFX", float(v.sfx_volume))
 	_set_bus("Foley", float(v.sfx_volume))   # footsteps follow the effects slider
-	_set_bus("UI", float(v.sfx_volume))      # menu sounds and hit confirms too
+	_set_bus("UI", float(v.ui_volume))
+	_set_bus("Voice", float(v.voice_volume))
+	_set_bus("Ambience", float(v.ambience_volume))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(v.vsync) else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = BACKGROUND_FPS if _background else FPS_CAPS[clampi(int(v.max_fps), 0, FPS_CAPS.size() - 1)]
 	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):

@@ -94,7 +94,7 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, attacker: Node)
 	var k: Array = KINDS[kind]
 	var normal := -dir
 	FX.chips(self, hit_pos, normal, k[3], 7 if kind != "concrete" else 5, 0.025, 3, 0.6)
-	Sfx.play(self, "impact_" + String(k[4]), hit_pos, -10.0, 0.2)
+	Sfx.play(self, "strike_" + FX.surface_of(self,hit_pos,normal), hit_pos, -8.0, 0.09)
 	_knock_loose(hit_pos, dir)
 	if not Net.is_server():
 		# the host owns prop health; it broadcasts the destruction

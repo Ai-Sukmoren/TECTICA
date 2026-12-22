@@ -1,5 +1,6 @@
 extends Node
 
+const Sfx = preload("res://scripts/fx/sfx.gd")
 const Net = preload("res://scripts/net/net.gd")
 var hud
 var is_open := false
@@ -43,16 +44,20 @@ func _join() -> void:
 		return
 	var room: Dictionary = _rooms[selected]
 	if str(room.version) != str(ProjectSettings.get_setting("application/config/version")):
+		Sfx.play_ui(self, "deny", -10.0)
 		_message = "This host uses v%s. Update both games to the same version." % room.version
 		return
 	if int(room.players) >= 8:
+		Sfx.play_ui(self, "deny", -10.0)
 		_message = "This room is full."
 		return
 	Net.player_name = preload("res://scripts/core/profile.gd").current.to_upper()
 	var target := Net.parse_invite(str(room.address))   # wss://… (ONLINE) or ip:port (direct)
 	if not target.is_empty() and Net.join(String(target[0]), int(target[1])) == OK:
+		Sfx.play_ui(self, "accept", -10.0)
 		_message = "Connecting to " + str(room.name) + "..."
 	else:
+		Sfx.play_ui(self, "deny", -10.0)
 		_message = Net.status
 
 

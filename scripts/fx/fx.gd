@@ -130,6 +130,13 @@ static func tracer(ctx: Node, from: Vector3, to: Vector3, dim: bool) -> void:
 	if length < 0.4:
 		return
 	var dir := (to - from) / length
+	var ear = ctx.get_tree().current_scene.get("player")
+	if is_instance_valid(ear) and ear.has_method("head_height") and ctx != ear and not ear.is_ancestor_of(ctx):
+		var head: Vector3 = ear.global_position + Vector3.UP * ear.head_height()
+		var along := (head-from).dot(dir)
+		var at := from + dir * along
+		if along > 1.5 and along < length-0.5 and head.distance_to(at)<1.6:
+			Sfx.play(ctx, "pass", at, -8.0, 0.06)
 	var seg := minf(2.6, length)
 	var mi := MeshInstance3D.new()
 	mi.mesh = ML.box(Vector3(0.022, 0.022, 1.0))
@@ -207,6 +214,8 @@ static func impact(ctx: Node, pos: Vector3, normal: Vector3, surface: String = "
 	var root := _root(ctx)
 	if root == null:
 		return
+	if ctx.has_method("fire_fx"):
+		Sfx.play(ctx, "strike_" + surface, pos, -8.0, 0.09)
 	match surface:
 		"metal":
 			_particles(root, pos + normal * 0.02, normal, 16, 0.35, 3.5, 10.0, 50.0,

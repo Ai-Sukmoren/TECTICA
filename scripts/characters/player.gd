@@ -991,6 +991,7 @@ func _physics_process(delta: float) -> void:
 	elif _fall_speed > 0.0:
 		if _fall_speed > 3.5:
 			_on_footstep(global_position, clampf(_fall_speed / 8.0, 0.4, 1.0))
+			Sfx.play_foley(self, "land", global_position, clampf(_fall_speed - 19.0,-15.0,-7.0))
 			rig.hit_react(Vector3(-sin(rig.lower_yaw), 0, -cos(rig.lower_yaw)), _fall_speed * 2.0)
 		_fall_speed = 0.0
 
@@ -1363,7 +1364,7 @@ func _start_vault(v: Dictionary, dir: Vector3) -> void:
 	var height := float(v.top) - global_position.y
 	rig.play_vault(_vault_dur, height, v.plant)
 	rig.drive_vault(0.0, 0.0)
-	Sfx.play(self, "switch", global_position + Vector3.UP, -6.0)
+	Sfx.play_foley(self, "cloth", global_position + Vector3.UP, -11.0)
 	if Net.active and Net.sync:
 		Net.sync.send_event(self, "vault", [_vault_dur, height, v.plant])
 
@@ -1412,7 +1413,7 @@ func _update_vault(delta: float) -> void:
 		collision_mask = _saved_mask
 		var dir := Vector3(_vault_to.x - _vault_from.x, 0, _vault_to.z - _vault_from.z).normalized()
 		velocity = dir * _vault_exit_speed
-		Sfx.play(self, "hit", global_position, -10.0)
+		Sfx.play_foley(self, "land", global_position, -10.0)
 		if using_pad:
 			Input.start_joy_vibration(0, 0.3, 0.2, 0.12)
 
@@ -1506,7 +1507,7 @@ func _start_mantle(m: Dictionary, dir: Vector3) -> void:
 	rig.lean_target = 0.0
 	rig.play_vault(_vault_dur, minf(height, 1.3), m.plant, true)
 	rig.drive_vault(0.0, 0.0)
-	Sfx.play(self, "switch", global_position + Vector3.UP, -6.0)
+	Sfx.play_foley(self, "cloth", global_position + Vector3.UP, -11.0)
 	if Net.active and Net.sync:
 		Net.sync.send_event(self, "vault", [_vault_dur, minf(height, 1.3), m.plant, true])
 
@@ -1544,7 +1545,7 @@ func _update_mantle(delta: float) -> void:
 		_vault_cooldown = 0.35
 		collision_mask = _saved_mask
 		velocity = dir * _vault_exit_speed
-		Sfx.play(self, "hit", global_position, -10.0)
+		Sfx.play_foley(self, "land", global_position, -10.0)
 		if using_pad:
 			Input.start_joy_vibration(0, 0.25, 0.15, 0.1)
 
@@ -1917,7 +1918,7 @@ func start_drag(body: Node3D) -> void:
 	_drag_crouched = crouching
 	set_crouch(true)   # stooped over him, one hand on his collar
 	body_candidate = null
-	Sfx.play_foley(self, "footstep", body.global_position, -14.0, 0.2)   # pick-up rustle (there is no "step_grass" sound)
+	Sfx.play_foley(self, "cloth", body.global_position, -12.0, 0.12)
 
 
 ## Puts the body down where it is; in a bush or the dark it's hidden.

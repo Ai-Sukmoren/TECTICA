@@ -258,7 +258,7 @@ func _advance(p: Player) -> void:
 		_finish()
 		return
 	main.hud.add_feed("DONE  ·  " + done, Color(0.5, 1.0, 0.7))
-	Sfx.play_ui(main, "ui_tick", 0.0)
+	Sfx.play_ui(main, "accept", -7.0)
 	_begin(p)
 
 

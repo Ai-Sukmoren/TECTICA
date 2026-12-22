@@ -1,6 +1,6 @@
 extends RefCounted
-## Sound effects. Gunshots and reload foley are real recordings (assets/audio/sfx/, see CREDITS.md there), a
-## random take each time; everything else is synthesised here. Synthesised streams are generated once and cached.
+## Soundbank variants, animation foley and procedural effects. Original recordings
+## remain available to scripted scenes. See soundbank/CREDITS.md.
 
 static var _streams: Dictionary = {}
 
@@ -15,65 +15,85 @@ const SAMPLE_GAIN := {"shot_suppressed": 8.0, "mag_out": 3.0, "mag_in": 1.0, "bo
 static var _takes: Dictionary = {}
 
 
+const Mix = preload("res://scripts/audio/mix.gd")
+
 static func play(ctx: Node, sound: String, pos: Vector3, volume_db: float = 0.0, pitch_var: float = 0.07) -> void:
-	if ctx == null or not ctx.is_inside_tree():
+	if not is_instance_valid(ctx) or not ctx.is_inside_tree(): return
+	var scene := ctx.get_tree().current_scene
+	if scene == null: return
+	var ear = scene.get("player")
+	var local: bool = is_instance_valid(ear) and (ctx == ear or ear.is_ancestor_of(ctx))
+	if sound=="launcher":
+		var first: bool = local and ear.first_person
+		Mix.emit(ctx,_stream_for(sound),sound,pos,volume_db-3.0,0.05,"Close" if first else "SFX",
+			"local" if local else "field",not first,1.0 if first else 0.89)
 		return
-	var stream := _stream_for(sound)
-	if stream == null:
-		return
-	var root := ctx.get_tree().current_scene
-	if root == null:
-		return
-	var p := AudioStreamPlayer3D.new()
-	p.stream = stream
-	p.volume_db = volume_db + _level(sound)
-	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
-	p.unit_size = 14.0
-	p.max_distance = 90.0
-	p.bus = &"SFX"
-	root.add_child(p)
-	p.global_position = pos
-	p.play()
-	p.finished.connect(p.queue_free)
+	if sound.begins_with("shot_") or sound == "knife_swing":
+		var id = ctx.get("id")
+		if id is String and not id.is_empty():
+			var variant := String(id) + ("_soft" if sound == "shot_suppressed" else "")
+			var clip := Mix.take(variant,3)
+			if clip != null:
+				var close: bool = local and ear.first_person
+				if scene.get("mode") == "pvp" and is_instance_valid(ear) and (local or ear.global_position.distance_to(pos)<24.0):
+					scene.set_meta("music_contact_until",Time.get_ticks_msec()+4200)
+				Mix.emit(ctx,clip,variant,pos,volume_db+(-1.4 if close else -4.5),0.041,
+					"Close" if close else "SFX","local" if local else "field",not close,1.0 if close else 0.91)
+				return
+	if sound == "groan" and ctx.get("kind") is String:
+		var kind := String(ctx.kind)
+		var call := Mix.take("call_"+kind,2)
+		if call:
+			Mix.emit(ctx,call,kind,pos,minf(volume_db-3,-6),0.073,"Voice","alert_boss" if kind=="boss" else "calls",true)
+			return
+	var bus := "SFX"
+	var lane := "field"
+	var clip: AudioStream
+	var gain := volume_db-4.0
+	if sound in ["mag_out","mag_in","bolt","switch","equip"]:
+		lane = "hands" if local else "remote_hands"
+		bus = "Foley"
+		gain = volume_db+1.0
+		if sound == "equip": clip = Mix.take(sound,3)
+	elif sound.begins_with("strike_"):
+		clip = Mix.take(sound,3)
+	elif sound=="heartbeat" or sound=="pass":
+		lane = "alert_"+sound
+		bus = "Foley"
+		if sound=="pass": clip = Mix.take(sound,3)
+	elif sound=="groan":
+		bus = "Voice"
+		lane = "calls"
+	elif sound in ["explosion","flashbang"]:
+		gain=minf(-8,volume_db-7)
+	elif sound=="swipe":
+		gain = minf(volume_db-7.0,-11.0)
+		clip = Mix.take("swipe",3)
+		if ctx.get("kind")=="boss": lane="alert_boss"
+	elif sound=="hit":
+		gain = minf(volume_db-5.0,-8.0)
+	if not clip:
+		clip=_stream_for(sound)
+		if not sound.begins_with("shot_"): gain+=_level(sound)
+	Mix.emit(ctx,clip,sound,pos,gain,pitch_var,bus,lane,true)
 
-
-## Close, dry body sounds (footsteps): quieter with distance, no room echo.
 static func play_foley(ctx: Node, sound: String, pos: Vector3, volume_db: float = 0.0, pitch_var: float = 0.07) -> void:
-	if ctx == null or not ctx.is_inside_tree():
-		return
-	var stream := _stream_for(sound)
-	var root := ctx.get_tree().current_scene
-	if stream == null or root == null:
-		return
-	var p := AudioStreamPlayer3D.new()
-	p.stream = stream
-	p.volume_db = volume_db + _level(sound)
-	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
-	p.unit_size = 5.0
-	p.max_distance = 30.0
-	p.bus = &"Foley" if AudioServer.get_bus_index("Foley") != -1 else &"SFX"
-	root.add_child(p)
-	p.global_position = pos
-	p.play()
-	p.finished.connect(p.queue_free)
+	if not is_instance_valid(ctx) or not ctx.is_inside_tree(): return
+	var scene := ctx.get_tree().current_scene
+	if scene == null: return
+	var own: bool = scene.get("player") == ctx
+	var clip := Mix.take(sound,3) if sound in ["wood","metal","stone","dirt","cloth","land"] else _stream_for(sound)
+	Mix.emit(ctx,clip,sound,pos,volume_db,pitch_var,"Foley","own_step" if own else "steps",true)
 
-
-## Menu / UI sound: not positional, so it is heard wherever the camera is.
 static func play_ui(ctx: Node, sound: String, volume_db: float = 0.0, pitch_var: float = 0.0) -> void:
-	if ctx == null or not ctx.is_inside_tree():
-		return
-	var stream := _stream_for(sound)
-	if stream == null:
-		return
-	var p := AudioStreamPlayer.new()
-	p.stream = stream
-	p.volume_db = volume_db + _level(sound)
-	p.pitch_scale = 1.0 + randf_range(-pitch_var, pitch_var)
-	p.bus = &"UI" if AudioServer.get_bus_index("UI") != -1 else &"SFX"   # dry: no room echo, compressor or muffle
-	p.process_mode = Node.PROCESS_MODE_ALWAYS   # menus run while the game is paused
-	ctx.get_tree().root.add_child(p)
-	p.play()
-	p.finished.connect(p.queue_free)
+	if not is_instance_valid(ctx) or not ctx.is_inside_tree(): return
+	var clip: AudioStream
+	if sound in ["accept","focus","buy","deny","warning","clear"]: clip=Mix.take(sound)
+	elif sound == "hitmarker": clip=Mix.take("hitconfirm",3)
+	else: clip=_stream_for(sound)
+	var alert := sound in ["hitmarker","kill","headshot","tinnitus","warning","clear","heartbeat"]
+	var trim := 6.0 if sound in ["kill","headshot","tinnitus"] else 3.5
+	Mix.emit(ctx,clip,sound,Vector3.ZERO,volume_db-trim,pitch_var,"UI","alert_"+sound if alert else "ui",false)
 
 
 ## The recorded takes of `sound` (empty when it has none or the files are missing), loaded once.
@@ -97,7 +117,7 @@ static func _level(sound: String) -> float:
 static func _stream_for(sound: String) -> AudioStream:
 	var takes := _takes_of(sound)
 	if not takes.is_empty():
-		return takes[randi() % takes.size()]
+		return takes[Mix.pick(sound,takes.size())]
 	if sound == "footstep":
 		return _footstep_variant()
 	if sound == "splash_step":
@@ -106,6 +126,8 @@ static func _stream_for(sound: String) -> AudioStream:
 		return _streams[sound]
 	var s: AudioStreamWAV = null
 	match sound:
+		"launcher":
+			s = _launcher_cue()
 		"shot_loud", "shot_ak":
 			s = _shot(0.6, 14.0, 0.32, 62.0, 1.0)
 		"shot_pistol":
@@ -203,6 +225,18 @@ static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	s.stereo = false
 	s.data = data
 	return s
+
+
+static func _launcher_cue() -> AudioStreamWAV:
+	var frames := PackedFloat32Array()
+	frames.resize(int(RATE*0.64))
+	var low := 0.0
+	for i in frames.size():
+		var t := float(i)/RATE
+		low += (Mix.rng.randf_range(-1.0,1.0)-low)*0.13
+		var bell := sin(TAU*(96*t + 1.9*(1.0-exp(-55*t))))*exp(-t*14)
+		frames[i] = (0.59*bell + low*(exp(-t*50)+0.51*exp(-t*8)))*minf(1.0,t*900)
+	return _to_stream(frames)
 
 
 static func _shot(duration: float, decay: float, lp_amount: float, thump_hz: float, gain: float) -> AudioStreamWAV:
@@ -548,7 +582,7 @@ static func _headshot() -> AudioStreamWAV:
 	for i in n:
 		var t := float(i) / RATE
 		var crack := (randf() * 2.0 - 1.0) * exp(-t * 220.0) * 0.7
-		var ping := (sin(TAU * 2900.0 * t) * 0.6 + sin(TAU * 4350.0 * t) * 0.35) * exp(-t * 18.0)
+		var ping := (sin(TAU * 1760.0 * t) * 0.56 + sin(TAU * 2640.0 * t) * 0.21) * exp(-t * 18.0)
 		out[i] = (crack + ping) * 0.55
 	return _to_stream(out)
 
@@ -616,7 +650,7 @@ static func _footstep_variant() -> AudioStreamWAV:
 	if _steps.is_empty():
 		for v in STEP_VARIANTS:
 			_steps.append(_footstep(v))
-	return _steps[randi() % _steps.size()]
+	return _steps[Mix.pick("step",_steps.size())]
 
 
 static func _footstep(variant: int) -> AudioStreamWAV:

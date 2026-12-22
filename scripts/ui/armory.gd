@@ -140,7 +140,7 @@ func _say(text: String, bad: bool = false) -> void:
 	msg_t = 3.0
 	if bad:
 		shake = 0.45
-		Sfx.play_ui(hud, "dry", -6.0)
+		Sfx.play_ui(hud, "deny", -9.0)
 
 
 func _buy() -> void:
@@ -191,7 +191,7 @@ func _outfit_action() -> void:
 			return
 		Sfx.play_ui(hud, "reveal_3", -3.0)
 	Collection.wear_outfit(id)
-	Sfx.play_ui(hud, "mag_in", -4.0)
+	Sfx.play_ui(hud, "accept", -9.0)
 	_say("NOW WEARING  ·  %s  (applies on the next deploy)" % String(o.name))
 
 
@@ -202,7 +202,7 @@ func _equip_tile() -> void:
 		_say("LOCKED  ·  PULL IT FROM A SUPPLY PACK", true)
 		return
 	Collection.equip(w, f)
-	Sfx.play_ui(hud, "mag_in", -4.0)
+	Sfx.play_ui(hud, "accept", -9.0)
 	_say("EQUIPPED  ·  %s  %s" % [Skins.weapon_name(w), Skins.finish_name(f).to_upper() if f != "" else "FACTORY"])
 
 
@@ -274,10 +274,10 @@ func handle(event: InputEvent) -> bool:
 		var n_out := Outfits.ids().size()
 		if event.is_action_pressed("ui_up") or event.is_action_pressed("move_forward") or event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
 			outfit_i = posmod(outfit_i - 1, n_out)
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_down") or event.is_action_pressed("move_back") or event.is_action_pressed("ui_right") or event.is_action_pressed("move_right"):
 			outfit_i = posmod(outfit_i + 1, n_out)
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("vault"):
 			_outfit_action()
 		elif event is InputEventMouseMotion:
@@ -293,10 +293,10 @@ func handle(event: InputEvent) -> bool:
 	if tab == 0:
 		if event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
 			pack_i = posmod(pack_i - 1, Skins.PACKS.size())
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_right") or event.is_action_pressed("move_right"):
 			pack_i = posmod(pack_i + 1, Skins.PACKS.size())
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("vault"):
 			_buy()
 		elif event is InputEventMouseMotion:
@@ -315,16 +315,16 @@ func handle(event: InputEvent) -> bool:
 			mouse_button = event.button_index
 		if event.is_action_pressed("ui_up") or event.is_action_pressed("move_forward") or mouse_button == MOUSE_BUTTON_WHEEL_UP:
 			coll_weapon = posmod(coll_weapon - 1, Skins.weapon_ids().size())
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_down") or event.is_action_pressed("move_back") or mouse_button == MOUSE_BUTTON_WHEEL_DOWN:
 			coll_weapon = posmod(coll_weapon + 1, Skins.weapon_ids().size())
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_left") or event.is_action_pressed("move_left"):
 			coll_tile = posmod(coll_tile - 1, n_tiles)
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_right") or event.is_action_pressed("move_right"):
 			coll_tile = posmod(coll_tile + 1, n_tiles)
-			Sfx.play_ui(hud, "ui_tick", -14.0)
+			Sfx.play_ui(hud, "focus", -14.0)
 		elif event.is_action_pressed("ui_accept") or event.is_action_pressed("vault"):
 			_equip_tile()
 		elif event is InputEventMouseMotion:
@@ -365,7 +365,7 @@ func _sticker_save() -> void:
 	Collection.set_sticker(_coll_weapon_id(), Sticker.clamp_cfg(_stk))
 	sticker_edit = false
 	_stk_drag = 0
-	Sfx.play_ui(hud, "mag_in", -4.0)
+	Sfx.play_ui(hud, "accept", -9.0)
 	_say("STICKER SAVED  ·  " + Skins.weapon_name(_coll_weapon_id()))
 
 

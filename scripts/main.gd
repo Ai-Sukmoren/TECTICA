@@ -174,6 +174,7 @@ func _ready() -> void:
 	Stealth.reset()   # a new map: calm, no bodies known, no search claims
 	InputSetup.setup()
 	_setup_audio_bus()
+	Sfx.Mix.setup()
 	Settings.ensure()
 	preload("res://scripts/core/platform.gd").setup_once()   # phones: UI scale, light settings, no tap-to-fire
 	preload("res://scripts/ui/retro.gd").install()
@@ -789,7 +790,8 @@ func _physics_process(delta: float) -> void:
 			player.flashbangs = mini(player.flashbangs + 1, 3)
 			player.launcher_rounds = player.LAUNCHER_MAX
 			hud.add_feed("RESUPPLIED  ·  +AMMO  +FRAG  +FLASH  +35 HP", Color(0.5, 1.0, 0.7))
-			Sfx.play(self, "mag_in", n.global_position, 0.0)
+			Sfx.play_foley(player, "cloth", n.global_position, -10.0)
+			Sfx.play_ui(player, "accept", -8.0)
 			_ammo_nodes.erase(n)
 			var key := str(n.get_meta("key", ""))
 			n.queue_free()
@@ -839,10 +841,17 @@ func _update_music() -> void:
 	if music == null:
 		return
 	var contact := false
+	var e_contact: Node3D
 	for e in enemies:
 		if not e.is_dead and e.is_in_combat():
 			contact = true
+			e_contact = e
 			break
+	if contact and not _was_contact and director == null and _deployed and mode != "pvp":
+		# An existing radio texture locates the first alert without extra dialogue.
+		if e_contact and not e_contact.get("dummy"):
+			Sfx.Mix.emit(e_contact, preload("res://scripts/cinematics/cine_audio.gd").stream("squelch"),
+				"guard", e_contact.global_position + Vector3.UP * 1.45, -8.0, 0.04, "Voice", "alert_guard", true)
 	if contact and not _was_contact and hud and not player.is_dead and director == null and _deployed:
 		hud.add_feed("CONTACT  ·  YOU'VE BEEN SPOTTED", Color(1.0, 0.45, 0.35))
 	_was_contact = contact
@@ -853,6 +862,8 @@ func _update_music() -> void:
 		music.intensity = 0.0
 	elif director != null:
 		music.intensity = 1.0 if director.active else 0.25
+	elif mode == "pvp":
+		music.intensity = 1.0 if contact or Time.get_ticks_msec() < int(get_meta("music_contact_until",0)) else 0.0
 	else:
 		music.intensity = 1.0 if contact else 0.0
 

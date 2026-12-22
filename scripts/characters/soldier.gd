@@ -512,6 +512,7 @@ func net_switch(i: int) -> void:
 ## Stops a reload part-way: no ammo is added and the hands let go of the magazine.
 func _cancel_reload() -> void:
 	if reload_timer <= 0.0:
+		if puppet and rig.reload_t >= 0.0: rig.cancel_reload()
 		return
 	reload_timer = 0.0
 	rig.cancel_reload()
@@ -531,6 +532,7 @@ func _tick_actions(delta: float) -> void:
 			_switch_swapped = true
 			weapon_index = _switch_target
 			_equip_current()
+			Sfx.play(self, "equip", global_position + Vector3.UP * 1.3, -8.0)
 
 
 ## Lobs a frag grenade so it lands near `target`.
@@ -577,7 +579,7 @@ func fire_launcher(target: Vector3) -> bool:
 	# a little loft so it carries like a 40 mm round, not a bullet
 	g.linear_velocity = dir * LAUNCHER_SPEED + Vector3.UP * 1.2
 	g.reset_physics_interpolation()
-	Sfx.play(self, "shot_shotgun", p0, -2.0, 0.1)
+	Sfx.play(self, "launcher", p0, -2.0, 0.1)
 	FX.muzzle_flash(w.launcher, 1.4)
 	if rig != null:
 		rig.add_recoil(1.6)
@@ -612,7 +614,9 @@ func _on_footstep(pos: Vector3, intensity: float) -> void:
 		Sfx.play_foley(self, "splash_step", pos, vol + 5.0, 0.2)
 		FX.water_splash(self, Vector3(pos.x, Water.surface_y, pos.z), intensity)
 		return
-	Sfx.play_foley(self, "footstep", pos, vol, 0.25)
+	Sfx.play_foley(self, Sfx.Mix.surface(self,pos), pos, vol + 7.0, 0.09)
+	if intensity > 0.7 and not crouching:
+		Sfx.play_foley(self, "cloth", pos + Vector3.UP, vol - 1.0, 0.13)
 
 
 ## Shoves this body: `v` is the launch velocity (y lifts it off its feet).

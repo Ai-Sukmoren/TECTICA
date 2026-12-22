@@ -25,6 +25,8 @@ var bridge := Vector3.ZERO   # computed from the road / creek crossing
 var outpost := Vector3(-30, 0, -56)
 var lz_north := Vector3(10, 0, -86)
 
+var acoustic_rooms: Array = []
+var pads := PackedVector2Array()
 var roads: Array = []        # Array of PackedVector2Array polylines
 var creek := PackedVector2Array()
 var clearings: Array = []    # [Vector2 centre, radius, trodden]
@@ -395,6 +397,7 @@ func _build_creek() -> void:
 # ================================================================ landing zones
 
 func _build_lz(p: Vector3, flare: bool) -> void:
+	pads.append(Vector2(p.x,p.z))
 	var pad := MeshInstance3D.new()
 	pad.mesh = ML.cylinder(6.0, 6.0, 0.06, 32)
 	pad.material_override = M.concrete("helipad", Color(0.36, 0.37, 0.35), 0.4)
@@ -442,6 +445,7 @@ func _wall(origin: Vector3, rot: float, local: Vector3, size: Vector3, mat: Mate
 ## Log cabin: plank walls with a door gap on the south side (local +z),
 ## gable roof that fades around the player in top-down view.
 func _cabin(center: Vector3, w: float, d: float, rot: float, door_w: float = 1.3) -> void:
+	acoustic_rooms.append([Transform3D(Basis(Vector3.UP, rot), center).affine_inverse(), Vector2(w,d)*0.5])
 	var h := 2.5
 	var t := 0.24
 	var side := (w - door_w) * 0.5

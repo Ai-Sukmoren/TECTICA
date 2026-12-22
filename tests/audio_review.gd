@@ -17,7 +17,7 @@ func frames(n: int):
 	for i in n: await process_frame
 
 func mark_section(label: String):
-	print("MARK ",label," frame=",Engine.get_process_frames()," shots=",p.shots_fired," active=",d.active," alive=",d.alive()," music=",m.music._ready_to_play)
+	print("MARK ",label," frame=",Engine.get_process_frames()," shots=",p.shots_fired," active=",d.active," alive=",d.alive(),"")
 
 func run():
 	mode = OS.get_cmdline_user_args()[0]
@@ -53,8 +53,9 @@ func run():
 	if mode in ["tokyo","warehouse","backrooms","training","ch1","ch2"]:
 		await frames(76)
 		var expected := "forest" if mode.begins_with("ch") else mode
-		print("QA ",mode," ",m.mode," ",m.map_id," bed=",m.music._bed.stream.resource_path," active=",m.music._bed.playing," reverb=",m.music._rev.wet)
-		var ok: bool = m.music._bed.playing and m.music._bed.stream.resource_path.ends_with(expected+".ogg")
+		var beds: Dictionary = m.ambience._beds
+		var ok: bool = beds.values().all(func(b): return b.playing) and beds.has("forest" if mode.begins_with("ch") else mode)
+		print("QA ", "PASS " if ok else "FAIL ", mode, " ", m.mode, " ", m.map_id, " beds=", beds.keys(), " ground=", Sound.Mix.surface(p, p.global_position), " space=", Sound.Mix.space(p, p.global_position), " wet=", AudioServer.get_bus_effect(AudioServer.get_bus_index("SFX"), 0).wet)
 		Settings.mark_clean_exit()
 		await shutdown()
 		quit(0 if ok else 1)
@@ -142,7 +143,7 @@ func run():
 
 func shutdown():
 	# Let the audio driver release playing streams before destroying the tree.
-	if m.music.has_method("stop_loops"): m.music.stop_loops()
+	m.ambience.stop()
 	m.process_mode = Node.PROCESS_MODE_DISABLED
 	for node in m.get_children():
 		if node is AudioStreamPlayer or node is AudioStreamPlayer3D: node.stop()

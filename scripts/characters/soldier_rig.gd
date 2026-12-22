@@ -1520,7 +1520,8 @@ func play_reload(duration: float, empty: bool) -> void:
 
 
 func cancel_reload() -> void:
-	if reload_t >= 0.0: Sfx.Mix.cancel(self)
+	if reload_t >= 0.0:
+		Sfx.Mix.cancel(self)
 	reload_t = -1.0
 	hand_mag.visible = false
 	if weapon and weapon.mag_node:
@@ -3179,10 +3180,10 @@ func _update_cycle(delta: float) -> void:
 		# unlocking click as the handle comes up, the slam and lock as it goes down
 		if not _tw_a and ct > BOLT_REACH + 0.02:
 			_tw_a = true
-			Sfx.play(self, "bolt", weapon.charge.global_position, -7.0)
+			Sfx.play(self, "bolt_open", weapon.charge.global_position, -7.0)
 		if not _tw_b and ct > BOLT_FWD - 0.02:
 			_tw_b = true
-			Sfx.play(self, "bolt", weapon.charge.global_position, -3.0)
+			Sfx.play(self, "bolt_close", weapon.charge.global_position, -3.0)
 	elif weapon.bolt != null:
 		weapon.bolt.position = Vector3(0, 0, 0.075 * w)
 	if weapon.pump != null:
@@ -3292,10 +3293,10 @@ func _update_reload_events() -> void:
 		_set_bolt(s)
 		if t >= _reload_ev.open:
 			_reload_ev.open = 9.0
-			Sfx.play(self, "bolt", weapon.charge.global_position, -6.0)
+			Sfx.play(self, "bolt_open", weapon.charge.global_position, -6.0)
 		if t >= _reload_ev.close:
 			_reload_ev.close = 9.0
-			Sfx.play(self, "bolt", weapon.charge.global_position, -3.0)
+			Sfx.play(self, "bolt_close", weapon.charge.global_position, -3.0)
 
 
 ## Reload fractions where the support hand takes the charging handle and where

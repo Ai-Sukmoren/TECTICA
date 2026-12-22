@@ -91,6 +91,7 @@ var player: Player
 var camera_rig: CameraRig
 var hud: HUD
 var music: Music
+var ambience: Node
 var enemies: Array = []
 var game_over := false
 var victory := false
@@ -285,6 +286,9 @@ func _ready() -> void:
 	music = Music.new()
 	music.name = "Music"
 	add_child(music)
+	ambience = preload("res://scripts/audio/ambience.gd").new()
+	ambience.name = "Ambience"
+	add_child(ambience)
 	music.muted = saved_muted
 
 	start_first_person = saved_first_person
@@ -579,6 +583,8 @@ func _setup_audio_bus() -> void:
 	var comp := AudioEffectCompressor.new()
 	comp.threshold = -12.0
 	comp.ratio = 3.0
+	comp.attack_us = 8000.0   # lets the crack of a shot through, then holds the body down
+	comp.release_ms = 120.0
 	AudioServer.add_bus_effect(idx, comp)
 	# footsteps: dry (no reverb), follow the effects volume through SFX's send
 	AudioServer.add_bus()
@@ -790,8 +796,7 @@ func _physics_process(delta: float) -> void:
 			player.flashbangs = mini(player.flashbangs + 1, 3)
 			player.launcher_rounds = player.LAUNCHER_MAX
 			hud.add_feed("RESUPPLIED  ·  +AMMO  +FRAG  +FLASH  +35 HP", Color(0.5, 1.0, 0.7))
-			Sfx.play_foley(player, "cloth", n.global_position, -10.0)
-			Sfx.play_ui(player, "accept", -8.0)
+			Sfx.play_ui(player, "pickup", -6.0)
 			_ammo_nodes.erase(n)
 			var key := str(n.get_meta("key", ""))
 			n.queue_free()
@@ -850,8 +855,7 @@ func _update_music() -> void:
 	if contact and not _was_contact and director == null and _deployed and mode != "pvp":
 		# An existing radio texture locates the first alert without extra dialogue.
 		if e_contact and not e_contact.get("dummy"):
-			Sfx.Mix.emit(e_contact, preload("res://scripts/cinematics/cine_audio.gd").stream("squelch"),
-				"guard", e_contact.global_position + Vector3.UP * 1.45, -8.0, 0.04, "Voice", "alert_guard", true)
+			Sfx.play(e_contact, "squelch", e_contact.global_position + Vector3.UP * 1.45, -6.0, 0.04)
 	if contact and not _was_contact and hud and not player.is_dead and director == null and _deployed:
 		hud.add_feed("CONTACT  ·  YOU'VE BEEN SPOTTED", Color(1.0, 0.45, 0.35))
 	_was_contact = contact
@@ -862,8 +866,6 @@ func _update_music() -> void:
 		music.intensity = 0.0
 	elif director != null:
 		music.intensity = 1.0 if director.active else 0.25
-	elif mode == "pvp":
-		music.intensity = 1.0 if contact or Time.get_ticks_msec() < int(get_meta("music_contact_until",0)) else 0.0
 	else:
 		music.intensity = 1.0 if contact else 0.0
 

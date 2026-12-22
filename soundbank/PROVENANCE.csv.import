@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dq0vv1hfgraov"
+
+[deps]
+
+files=["res://soundbank/PROVENANCE.takes.translation", "res://soundbank/PROVENANCE.recordings.translation"]
+
+source_file="res://soundbank/PROVENANCE.csv"
+dest_files=["res://soundbank/PROVENANCE.takes.translation", "res://soundbank/PROVENANCE.recordings.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

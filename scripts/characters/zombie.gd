@@ -186,10 +186,10 @@ func _on_footstep(pos: Vector3, _intensity: float) -> void:
 	if kind == "bat":
 		return
 	if Water.wading(pos):
-		Sfx.play_foley(self, "splash_step", pos, -17.0, 0.25)
+		Sfx.play(self, "splash_step", pos, -17.0, 0.25)
 		FX.water_splash(self, Vector3(pos.x, Water.surface_y, pos.z), 0.7)
 	elif randf() < 0.5:
-		Sfx.play_foley(self, Sfx.Mix.surface(self,pos), pos, lerpf(-21.0,-14.0,_intensity), 0.13)
+		Sfx.step(self, pos, lerpf(-26.0, -19.0, _intensity), _intensity, kind in ["brute", "boss"])
 
 
 func alert(_pos: Vector3) -> void:
@@ -443,6 +443,8 @@ func play_attack_anim(t: float) -> void:
 	rig.play_attack(t)
 	if creature:
 		creature.play_attack(t)
+	if t <= ATTACK_TIME:
+		Sfx.play(self, "bite", global_position + Vector3.UP * (0.6 if kind in ["dog", "crawler"] else 1.5), -5.0, 0.08)
 
 
 func apply_knockback(v: Vector3, stun: float = 0.5) -> void:
@@ -461,11 +463,14 @@ func die(dir: Vector3) -> void:
 	death_time = Time.get_ticks_msec() / 1000.0
 	if is_instance_valid(_hit_zone):
 		_hit_zone.queue_free()   # corpses stop catching bullets
+	var fresh := not is_dead
 	super.die(dir)
 	if skin != null:
 		skin.die(dir)
 	if kind == "bloater":
 		_detonate()
+	elif fresh:
+		Sfx.play(self, "die_big" if kind in ["brute", "boss", "armored"] else "die", global_position + Vector3.UP, -5.0, 0.1)
 
 
 ## Bloaters burst on death (or on reaching a target). Only the owner deals damage;
@@ -774,7 +779,7 @@ func _vocalize() -> void:
 		"boss":
 			Sfx.play(self, "groan", global_position + Vector3.UP * 2.1, -6.0)
 		_:
-			Sfx.play(self, "groan", global_position + Vector3.UP * 1.5, -9.0 if kind not in ["brute", "bloater"] else -4.0, 0.25)
+			Sfx.play(self, "groan", global_position + Vector3.UP * 1.5, -9.0, 0.12)
 
 
 # ---- Juggernaut boss --------------------------------------------------------

@@ -55,9 +55,9 @@ static func _instance(tree: SceneTree) -> CanvasLayer:
 
 ## Fades out, then reloads the current scene. Safe to call from anywhere.
 static func change_map(tree: SceneTree) -> void:
-	var music = tree.current_scene.get("music") if tree.current_scene else null
-	if is_instance_valid(music) and music.has_method("fade_out"):
-		music.fade_out(FADE_OUT*0.9)
+	var ambience = tree.current_scene.get("ambience") if tree.current_scene else null
+	if is_instance_valid(ambience):
+		ambience.fade_out(FADE_OUT * 0.9)
 	var t := _instance(tree)
 	t.call_deferred("_run", tree)
 

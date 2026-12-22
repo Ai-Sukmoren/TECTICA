@@ -1,10 +1,9 @@
 extends SceneTree
 ## Forest creek wading: footsteps in the water splash (sound + effect), the
 ## bridge and banks stay dry, and other maps clear the water.
-##   godot --headless --path . -s res://tests/water_test.gd [-- <wav_out>]
+##   godot --headless --path . -s res://tests/water_test.gd
 const Main = preload("res://scripts/main.gd")
 const Water = preload("res://scripts/world/water.gd")
-const Sfx = preload("res://scripts/fx/sfx.gd")
 var failures := 0
 
 func check(ok: bool, label: String) -> void:
@@ -42,12 +41,7 @@ func run() -> void:
 	main.player._on_footstep(bed, 1.0)
 	await process_frame
 	check(main.get_child_count() >= before + 3, "a wading footstep spawns droplets, spray and a ripple")
-	var s: AudioStreamWAV = Sfx._stream_for("splash_step")
-	check(s != null and s.data.size() > 10000, "splash footstep sound is generated")
-	var args := OS.get_cmdline_user_args()
-	if not args.is_empty():
-		s.save_to_wav(args[0])
-		print("  saved ", args[0])
+	check(main.get_children().any(func(n): return n is AudioStreamPlayer3D and n.stream.resource_path.contains("splash_step")), "and sounds like water")
 	# other maps clear the water
 	Main.saved_map = "warehouse"
 	change_scene_to_file("res://scenes/main.tscn")

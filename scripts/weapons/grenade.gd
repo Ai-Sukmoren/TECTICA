@@ -100,7 +100,7 @@ func _on_body_entered(_b: Node) -> void:
 		return
 	# first impact: the grenade bites and rolls only a short way
 	if not _landed and kind == "decoy":
-		Sfx.play(self, "casing", global_position, 4.0, 0.2)
+		Sfx.play(self, "bounce", global_position, 4.0, 0.2)
 		preload("res://scripts/stealth/stealth.gd").emit_sound(self, global_position, 16.0, "distraction", thrower if is_instance_valid(thrower) else null)
 	if not _landed:
 		_landed = true
@@ -109,7 +109,7 @@ func _on_body_entered(_b: Node) -> void:
 		angular_damp = 4.0
 	if _clink_cd <= 0.0 and linear_velocity.length() > 1.0:
 		_clink_cd = 0.15
-		Sfx.play(self, "casing", global_position, -4.0, 0.3)
+		Sfx.play(self, "bounce", global_position, -4.0, 0.3)
 
 
 func _physics_process(delta: float) -> void:

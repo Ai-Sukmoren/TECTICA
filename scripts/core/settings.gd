@@ -99,7 +99,7 @@ const PRESET_VALUES := {
 
 static var v := {
 	"sensitivity": 1.0, "fov": 86.0, "master_volume": 0.9, "music_volume": 0.7, "sfx_volume": 0.9,
-	"ui_volume": 0.85, "voice_volume": 0.86, "ambience_volume": 0.72,
+	"ambience_volume": 0.8, "ui_volume": 0.9, "voice_volume": 0.9,
 	"shake": 1.0, "show_fps": false, "damage_numbers": true, "killcam": true, "cutscenes": true, "auto_vault": true,
 	"crosshair": 0, "crosshair_color": 0, "crosshair_size": 1.0, "crosshair_alpha": 0.92,
 	"crosshair_outline": true, "crosshair_spread": true, "film_grain": true, "vsync": true,
@@ -129,6 +129,10 @@ static func ensure() -> void:
 			var val = cfg.get_value("settings", k, v[k])
 			if typeof(val) == typeof(v[k]) or (typeof(v[k]) == TYPE_FLOAT and typeof(val) == TYPE_INT):
 				v[k] = val
+		# these had no slider of their own before: start where the player had put the effects
+		for k in ["ui_volume", "voice_volume", "ambience_volume"]:
+			if not cfg.has_section_key("settings", k):
+				v[k] = v.sfx_volume
 		var ver := int(cfg.get_value("meta", "version", 1))
 		if ver < 2 and int(v.max_fps) == 5:
 			v.max_fps = 3   # old default was uncapped

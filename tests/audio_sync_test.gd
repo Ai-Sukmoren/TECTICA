@@ -18,7 +18,7 @@ func finish(ok: bool, why: String) -> void:
 	print("SYNC ",mode," host=",host," passed=",ok," ",why)
 	Net.leave()
 	if current_scene is Main and current_scene.music:
-		current_scene.music.stop_loops()
+		current_scene.ambience.stop()
 		for n in current_scene.get_children():
 			if n is AudioStreamPlayer or n is AudioStreamPlayer3D: n.stop()
 		await create_timer(0.28,true,false,true).timeout
@@ -90,7 +90,7 @@ func run() -> void:
 	var echoes := 0
 	for e in m.get_meta("audio_trace"):
 		if e[4] != weapon_id: continue
-		if e[0].begins_with("strike") or e[0] == "pass": continue
+		if e[0].begins_with("strike") or e[0].begins_with("tail_") or e[0] in ["pass", "ricochet"]: continue
 		if e[1] == ("field" if host else "local"): shots += 1
 		else: echoes += 1
 	var expected: int = -1 if host else m.player.shots_fired

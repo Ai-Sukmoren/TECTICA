@@ -672,7 +672,35 @@ func _finish_deploy(after_cutscene: bool = false) -> void:
 	main.on_deploy()
 
 
+## Which full-screen menu has the input ("" = none) and the row it is on: what the menu sounds follow.
+func _menu_place() -> Array:
+	if settings_open:
+		return ["settings", settings_tab * 100 + settings_row]
+	for panel in [room_browser, gunsmith, armory]:
+		if panel.is_open:
+			return ["panel", 0]
+	if title:
+		return ["mp", mp_row] if mp_open else (["picker", _mode_picker_index] if _mode_picker_index >= 0 else ["", 0])
+	return ["pause", pause_index] if get_tree().paused or mp_pause else ["", 0]
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	var was := _menu_place()
+	_route_input(event)
+	if not is_inside_tree():
+		return   # that input changed the map
+	var now := _menu_place()
+	if now[0] == was[0]:
+		if now[1] != was[1]:
+			Sfx.play_ui(self, "focus", -14.0)
+	elif now[0] in ["", "pause"] and was[0] in ["settings", "panel", "picker", "pause"]:
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
+			Sfx.play_ui(self, "back", -11.0)
+		elif was[0] == "picker":
+			Sfx.play_ui(self, "accept", -11.0)
+
+
+func _route_input(event: InputEvent) -> void:
 	if is_instance_valid(cutscene):
 		return   # the cutscene owns the screen (hold to skip is handled there)
 	if main != null and main.killcam_active() and (event.is_action_pressed("ui_accept") or event.is_action_pressed("vault")

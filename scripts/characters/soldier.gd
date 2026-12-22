@@ -611,12 +611,10 @@ func _on_throw_release() -> void:
 func _on_footstep(pos: Vector3, intensity: float) -> void:
 	var vol := lerpf(-31.0, -20.0, intensity) - (6.0 if crouching else 0.0)
 	if Water.wading(pos):
-		Sfx.play_foley(self, "splash_step", pos, vol + 5.0, 0.2)
+		Sfx.play(self, "splash_step", pos, vol + 5.0, 0.2)
 		FX.water_splash(self, Vector3(pos.x, Water.surface_y, pos.z), intensity)
 		return
-	Sfx.play_foley(self, Sfx.Mix.surface(self,pos), pos, vol + 7.0, 0.09)
-	if intensity > 0.7 and not crouching:
-		Sfx.play_foley(self, "cloth", pos + Vector3.UP, vol - 1.0, 0.13)
+	Sfx.step(self, pos, vol, intensity if not crouching else minf(intensity, 0.5))
 
 
 ## Shoves this body: `v` is the launch velocity (y lifts it off its feet).
@@ -808,6 +806,8 @@ func die(dir: Vector3) -> void:
 	collision_mask = Layers.WORLD
 	velocity = Vector3.ZERO
 	rig.play_death(dir)
+	if get("kind") == null and not get("dummy"):
+		Sfx.play(self, "grunt", global_position + Vector3.UP * 1.4, -8.0, 0.08)
 	var fall := Vector3(dir.x, 0, dir.z).normalized()
 	if not has_meta("knocked_out"):   # choked out: no wound, no blood
 		get_tree().create_timer(0.9).timeout.connect(func():

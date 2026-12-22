@@ -334,7 +334,7 @@ static func dropped_mag(ctx: Node, mag: Node3D, xf: Transform3D) -> void:
 	d.spin = Vector3(randf_range(-4, 4), randf_range(-3, 3), randf_range(-4, 4))
 	d.life = 12.0
 	d.radius = 0.03
-	d.bounce_sound = "casing"
+	d.bounce_sound = "mag_drop"
 	root.add_child(d)
 	d.global_transform = xf
 

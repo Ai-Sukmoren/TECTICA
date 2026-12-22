@@ -733,8 +733,8 @@ multi-computer multiplayer session still needs manual playtesting.
 - Default tactical soldier body adapted to the game's animation rig from [Soldier Full Tactical Gear by DanlyVostok](https://sketchfab.com/3d-models/soldier-full-tactical-gear-lowpolygameready-850593a8c7114c188395ba1849a66eb9), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Hudson H9 sidearm adapted from [low-poly Hudson H9 by D_U (@DU1701)](https://sketchfab.com/3d-models/low-poly-hudson-h9-43d2f680cdb44222ba7436afcdcc6a59), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The game uses a scaled GLB conversion of the assembled model.
 - Characters: Quaternius — Ultimate Modular Characters / Universal Base Characters (CC0).
-- Gunshots: *The Free Firearm Sound Library*, Still North Media (CC0); reload foley: *Gun reload sounds*, Joaken (CC0).
-  Both via OpenGameArt; details in `assets/audio/sfx/CREDITS.md`.
+- Sound effects: CC0 recordings via OpenGameArt (Still North Media, Joaken, rubberduck, TinyWorlds, Fantozzi, Ogrebane,
+  artisticdude) and synthesis; every cue is traced in `soundbank/CREDITS.md` and `soundbank/PROVENANCE.csv`.
 - MGP7 SMG, ZC57 pistol, vertical foregrip, M67 grenade, sandbags, fuel barrels, ammo cans, med kits, radios and other props:
   **Alstra Infinite** — PPS Shooter Essentials (alstrainfinite.itch.io/pps-shooter-essentials),
   used under the Alstra Infinite license (alstrainfinite.com/fal).

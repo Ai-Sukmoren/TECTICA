@@ -1,4 +1,4 @@
-extends "res://tests/audio_review.gd"
+extends "res://tests/previews/audio_review.gd"
 ## Run with --fixed-fps 60 -s res://tests/audio_checks.gd -- checks
 const Mix = preload("res://scripts/audio/mix.gd")
 const WData = preload("res://scripts/weapons/weapon_data.gd")

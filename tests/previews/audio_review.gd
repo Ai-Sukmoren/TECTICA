@@ -1,6 +1,6 @@
 extends SceneTree
-## --write-movie <path>.avi --fixed-fps 30 -s res://tests/audio_review.gd -- film
-## --fixed-fps 60 --disable-vsync -s res://tests/audio_review.gd -- bench
+## --write-movie <path>.avi --fixed-fps 30 -s res://tests/previews/audio_review.gd -- film
+## --fixed-fps 60 --disable-vsync -s res://tests/previews/audio_review.gd -- bench
 const Main = preload("res://scripts/main.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Sound = preload("res://scripts/fx/sfx.gd")
@@ -20,7 +20,7 @@ func mark_section(label: String):
 	print("MARK ",label," frame=",Engine.get_process_frames()," shots=",p.shots_fired," active=",d.active," alive=",d.alive(),"")
 
 func run():
-	mode = OS.get_cmdline_user_args()[0]
+	mode = (OS.get_cmdline_user_args() + PackedStringArray(["checks"]))[0]
 	seed(128)
 	load("res://scripts/core/profile.gd").current = "AudioReview"
 	Main._new_player_checked = true

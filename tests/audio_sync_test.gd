@@ -15,7 +15,7 @@ func _initialize() -> void:
 	run.call_deferred()
 
 func finish(ok: bool, why: String) -> void:
-	print("SYNC ",mode," host=",host," passed=",ok," ",why)
+	print("PASS " if ok else "FAIL ", "sync ", mode, " host=", host, " ", why)
 	Net.leave()
 	if current_scene is Main and current_scene.music:
 		current_scene.ambience.stop()

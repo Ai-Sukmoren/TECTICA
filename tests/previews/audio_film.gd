@@ -1,7 +1,7 @@
 extends SceneTree
 ## Films one scene for listening and level checks. Uses only what the game had before the audio overhaul too, so the
 ## same script records the "before" in an older checkout.
-##   godot --path . --write-movie out.avi --fixed-fps 30 --resolution 960x540 -s res://tests/audio_film.gd -- <scene>
+##   godot --path . --write-movie out.avi --fixed-fps 30 --resolution 960x540 -s res://tests/previews/audio_film.gd -- <scene>
 ## Scenes: moves, guns, wave, warehouse, backrooms, tokyo, night, menu. Prints "MARK <frame> <caption>".
 const Main = preload("res://scripts/main.gd")
 const Settings = preload("res://scripts/core/settings.gd")

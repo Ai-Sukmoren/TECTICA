@@ -36,6 +36,7 @@ ENGINE_ARGS = {
     "bot_cover_test": (["--fixed-fps", "120"], 600),
     "vault_audit_test": (["--fixed-fps", "120"], 900),
     "training_test": (["--fixed-fps", "60"], 600),
+    "audio_checks": (["--fixed-fps", "60"], 300),
     "fp_hand_pose_test": ([], 900),
 }
 # headless tests run once per argument list; they pass only if every run passes
@@ -46,6 +47,7 @@ VARIANTS = {
 PAIRS = {
     "multiplayer_test": [["host", "coop"], ["client", "coop"]],
     "join_code_e2e": [["host"], ["client"]],
+    "audio_sync_test": [["host", "coop"], ["client", "coop"]],
     "mp_zombie_maps_test": [["host", "warehouse"], ["client", "warehouse"]],
 }
 

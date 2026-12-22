@@ -13,9 +13,22 @@ Soldiers, the forest map, FX and sound are generated in code; the other maps, mo
 | [![Watch the TECTICA gameplay trailer](docs/screenshots/v139-gameplay-trailer-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-gameplay-trailer.mp4) | [![Watch the TECTICA rifle reveal](docs/screenshots/v139-rifle-reveal-thumb.jpg)](https://github.com/Ai-Sukmoren/TECTICA/releases/download/v1.39.0-beta/tectica-rifle-reveal.mp4) |
 | Weapon inspect, then the gunsmith in one take: attachments installed and swapped, attachment skins, gun skins, ending on the exact P90 from the gameplay. Through its reflex sight into real Backrooms combat: a 120 fps slow-motion headshot, a tactical reload, a weapon switch and a scoped kill. | The battle rifle in a dark studio: macro details, the gun taken apart, its bolt cycled, and a 360° orbit. Specs are the game's own values. |
 
-## 🆕 What's new in v1.55.2
+## 🆕 What's new in v1.56.0
 
-**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.2)
+**[Download the latest version](https://github.com/Ai-Sukmoren/TECTICA/releases/latest/download/TECTICA-Windows.zip)** · [release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.56.0)
+
+Every sound effect in the game is new.
+
+- **Guns:** each weapon has its own shot. Echoes change between the woods, streets, halls and small rooms, and distant fire sounds distant. Magazines and bolts sound different by type of gun.
+- **Movement:** footsteps change on dirt, stone, wood, metal, carpet and water. You can hear landings, climbing and your kit.
+- **Hits:** bullets are heard on stone, steel, timber and earth, with ricochets and near misses.
+- **Infected:** each kind has its own call and attack, death sounds are new, and the big ones have heavy steps.
+- **Places:** every map has its own background sound, and walls muffle what is behind them.
+- **Menus and settings:** moving, accepting, going back and buying all have sounds. New **ambience**, **interface** and **voice** sliders start at your saved effects volume.
+
+## What came in v1.55.2
+
+[release notes](https://github.com/Ai-Sukmoren/TECTICA/releases/tag/v1.55.2)
 
 - **New sidearm, the Hudson H9:** a 9 mm pistol with 15 rounds and a little less kick than the Glock 17. Pick it in the **PISTOL** row of the Gunsmith; it takes a suppressor, the side laser, magazines and skins. The Glock 17 and all your saved loadouts stay as they were.
 
